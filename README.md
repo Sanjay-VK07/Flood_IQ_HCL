@@ -2,7 +2,7 @@
 
 **AI-Assisted Urban Flood Intelligence & Emergency Response Coordination**
 
-> **Technical Scope**: Zone risk scores use an explainable heuristic (`R = 0.40P + 0.30D + 0.30L`), not a validated hydrological forecasting model. A logistic-regression **flood-likelihood model** (trained on the historical archive) is shown as a *parallel, data-driven signal alongside* — never replacing — the heuristic; it is a demonstration model (≈288 confirmed flood rows), not an operational forecast. Response teams, bases, and equipment records are configured operational data. Groq AI (with deterministic rule-based fallback) assists with incident triage, while human operators retain sole dispatch authority.
+> **Technical Scope & Limitations**: In normal operation (`OFFLINE_MODE=false`), FloodIQ fetches **live Open-Meteo weather forecasts** (no API key required) for Hyderabad's 5 pilot zones across `6h / 12h / 24h / 48h` (and `72h` when available) to drive the Command Center, Risk Intelligence, and Risk-Triggered Preparedness checklists (`X of Y done`). Flood risk scores (`R = 0.40P + 0.30D + 0.30L`) and the parallel logistic-regression flood-likelihood index are **estimates**, not validated hydrological depth or street-level inundation predictions. Response team bases and readiness are configured/operator-reported demo units (not live GPS feeds), and seeded sample incidents are badged **Demo Data**. Optional rainfall scenarios are isolated under **Demo / What-if** in the header popover and never feed the normal live forecast. If Open-Meteo is unreachable or offline, FloodIQ shows **“Live forecast unavailable”** rather than silently substituting sample or stale data.
 
 ---
 
@@ -98,7 +98,7 @@ Open `http://localhost:3000/login` in your browser.
 
 ## Dataset & Flood-Likelihood Model
 
-The historical archive (`data/floodiq_training_dataset.csv`, 28,943 rows) and metadata (`data/dataset_metadata.json`) are pre-generated in the repository from Open-Meteo Historical Weather (2010–2025), Zenodo Global Flood Records, and NASA SRTM 90m (`data/cache/`). To regenerate it from cached/public sources:
+The historical archive (`data/floodiq_training_dataset.csv`, 29,231 rows) and metadata (`data/dataset_metadata.json`) are pre-generated in the repository from Open-Meteo Historical Weather (2010–2025), Zenodo Global Flood Records, and NASA SRTM 90m (`data/cache/`). To regenerate it from cached/public sources:
 
 ```bash
 python data_pipeline.py
@@ -110,7 +110,7 @@ python data_pipeline.py
 python train_model.py
 ```
 
-Because confirmed flood rows are rare (~288 of ~20k labeled days, ~1.4% base rate), the model is a **demonstration**, not a validated operational forecast. It is evaluated by stratified cross-validation and reports **ROC-AUC / PR-AUC / precision / recall** (not accuracy, which is meaningless under this imbalance). Live metrics and feature importances are visible on the `/system` page and `GET /api/system/status` (`ml_model` block). If the artifact is absent, the app degrades gracefully to the heuristic alone.
+Because confirmed flood rows are rare (576 flood rows vs 19,981 low-rainfall `< 2.0 mm` controls, ~2.8% base rate; 8,674 `uncertain` rows excluded), the model is a **demonstration**, not a validated operational forecast. It is evaluated by a **chronological event-grouped holdout** (trained on `1985-06-27` to `2019-12-31`: `13,480` rows / `485` positives; evaluated on `2020-01-01` to `2025-10-31`: `7,077` rows / `91` positives, `0` overlapping flood events; preprocessing fitted exclusively on training data), yielding **ROC-AUC `0.891`**, **PR-AUC `0.7966`**, **Precision `1.0`**, **Recall `0.6044`**, **F1 `0.7534`** (`TP=55, FP=0, TN=6986, FN=36`; accuracy is intentionally omitted under this imbalance). Live metrics and feature importances are visible on the `/system` page and `GET /api/system/status` (`ml_model` block). If the artifact is absent, the app degrades gracefully to the heuristic alone.
 
 ---
 
@@ -166,7 +166,7 @@ On `/login`, select a role tab (`Citizen`, `Municipal Authority`, `Response Team
 
 ## Automated Verification & Checks
 
-**Backend tests (118 tests):**
+**Backend tests (136 tests):**
 ```bash
 pytest tests/ -v
 ```

@@ -1,25 +1,64 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Download, RefreshCw } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid } from "recharts";
 import { api, getApiBase } from "@/lib/api";
-import type { DatasetStatusResponse, ForecastResponse, HistoricalWeatherResponse, RiskResponse } from "@/lib/types";
+import type {
+  DatasetStatusResponse,
+  ForecastResponse,
+  HistoricalWeatherResponse,
+  PreparednessChecklist,
+  RiskResponse,
+} from "@/lib/types";
 import { useSimulation } from "@/context/SimulationContext";
 import { Badge, toneFromBand } from "@/components/Badge";
 import { HyderabadMap } from "@/components/HyderabadMap";
 
 export default function FloodRiskPage() {
-  const { rainfallMm, useSimulation: isSim, setRainfallMm, setUseSimulation, refreshTick } = useSimulation();
+  const { rainfallMm, useSimulation: isSim, refreshTick } = useSimulation();
   const [data, setData] = useState<RiskResponse | null>(null);
   const [dsStatus, setDsStatus] = useState<DatasetStatusResponse | null>(null);
   const [histWeather, setHistWeather] = useState<HistoricalWeatherResponse | null>(null);
   const [forecast, setForecast] = useState<ForecastResponse | null>(null);
+  const [checklists, setChecklists] = useState<PreparednessChecklist[]>([]);
+  const [forecastLoading, setForecastLoading] = useState<boolean>(false);
+  const [forecastError, setForecastError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const loadChecklists = useCallback(async () => {
+    try {
+      const list = await api.getPreparednessChecklists();
+      setChecklists(list);
+    } catch {
+      // ignore for unauthenticated viewers
+    }
+  }, []);
+
+  const loadForecast = useCallback(async () => {
+    setForecastLoading(true);
+    setForecastError(null);
+    try {
+      const res = await api.getForecast();
+      setForecast(res);
+      void loadChecklists();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Live forecast request failed.";
+      setForecastError(msg);
+      setForecast((prev) => ({
+        available: false,
+        reason: msg,
+        last_successful_update_at: prev?.last_successful_update_at ?? null,
+        zones: [],
+      }));
+    } finally {
+      setForecastLoading(false);
+    }
+  }, [loadChecklists]);
+
   useEffect(() => {
-    api.getForecast().then(setForecast).catch(() => setForecast({ available: false, reason: "Forecast unavailable.", zones: [] }));
-  }, [refreshTick]);
+    void loadForecast();
+  }, [loadForecast, refreshTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -29,6 +68,7 @@ export default function FloodRiskPage() {
         if (!cancelled) {
           setData(res);
           setError(null);
+          void loadChecklists();
           const topZoneId = res.zones[0]?.zone_id;
           if (topZoneId) {
             api.getHistoricalWeather(topZoneId, 30).then((hw) => {
@@ -48,7 +88,7 @@ export default function FloodRiskPage() {
     return () => {
       cancelled = true;
     };
-  }, [rainfallMm, isSim, refreshTick]);
+  }, [rainfallMm, isSim, refreshTick, loadChecklists]);
 
   if (error) {
     return (
@@ -82,60 +122,24 @@ export default function FloodRiskPage() {
             Heuristic flood-risk assessment combining rainfall, drainage capacity, and terrain elevation.
           </p>
         </div>
-        <Badge tone="teal">Heuristic Risk Model</Badge>
+        <Badge tone={isSim ? "moderate" : "teal"}>
+          {isSim ? `Demo / What-if (${rainfallMm} mm)` : "Live Open-Meteo Forecast"}
+        </Badge>
       </div>
 
-      {/* Inline Scenario Presets + Slider Bar (matches Stitch 2_flood_risk.png) */}
-      <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Scenario Presets:
-          </span>
-          {[
-            { mm: 5, label: "5mm Drizzle" },
-            { mm: 20, label: "20mm Light" },
-            { mm: 50, label: "50mm Monsoon" },
-            { mm: 100, label: "100mm Cloudburst" },
-          ].map((p) => {
-            const active = isSim && rainfallMm === p.mm;
-            return (
-              <button
-                key={p.mm}
-                type="button"
-                onClick={() => {
-                  setUseSimulation(true);
-                  setRainfallMm(p.mm);
-                }}
-                className={`px-2.5 py-1 rounded-[4px] text-[11px] font-semibold border transition-colors ${
-                  active
-                    ? "bg-[var(--teal)] text-[var(--teal-fg)] border-[var(--teal)] font-bold"
-                    : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-active)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {p.label}
-              </button>
-            );
-          })}
+      {/* Live Forecast Unavailable Banner */}
+      {!isSim && data.forecast_available === false && (
+        <div className="p-3 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[12.5px] space-y-1">
+          <div className="font-bold">
+            Live forecast unavailable — {data.forecast_error || "Provider unreachable."}
+          </div>
+          {data.last_successful_update_at && (
+            <div className="text-[11px]">
+              Last successful fetch by FloodIQ: {data.last_successful_update_at.slice(0, 19).replace("T", " ")} UTC
+            </div>
+          )}
         </div>
-
-        <div className="flex items-center gap-3 flex-1 min-w-[240px] max-w-[420px]">
-          <span className="text-[11px] text-[var(--text-secondary)] whitespace-nowrap">Scenario Rainfall:</span>
-          <input
-            type="range"
-            min={0}
-            max={150}
-            step={5}
-            value={rainfallMm}
-            onChange={(e) => {
-              setUseSimulation(true);
-              setRainfallMm(Number(e.target.value));
-            }}
-            className="w-full accent-[#21C7B7] cursor-pointer"
-            aria-label="Scenario Rainfall (mm)"
-          />
-          <span className="text-[12px] font-bold text-[var(--teal)] whitespace-nowrap">{rainfallMm} mm</span>
-        </div>
-      </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-6 space-y-2">
@@ -261,56 +265,115 @@ export default function FloodRiskPage() {
         </div>
       </div>
 
-      {/* Forecast / Early Warning */}
+      {/* Predictive Flood Intelligence (Early Warning) */}
       <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#55A8FF]">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <h2 className="text-[13px] font-bold text-[var(--text-primary)]">Forecast Early-Warning (next 6 / 12 / 24h)</h2>
-          <Badge tone={forecast?.available ? "blue" : "moderate"}>
-            {forecast?.available ? (forecast.source || "Live Forecast") : "Needs connectivity"}
-          </Badge>
+          <div>
+            <h2 className="text-[13px] font-bold text-[var(--text-primary)]">
+              Predictive Flood Intelligence (6 / 12 / 24 / 48{forecast?.zones?.some((z) => z.projections.some((p) => p.horizon === "72h")) ? " / 72h" : "h"})
+            </h2>
+            {forecast?.fetched_at && (
+              <div className="text-[10.5px] text-[var(--text-muted)]">
+                Source: {forecast.source || "Open-Meteo Forecast API"} · Fetched by FloodIQ: {forecast.fetched_at.slice(0, 19).replace("T", " ")} UTC
+                {forecast.zones?.[0]?.coverage_start && forecast.zones?.[0]?.coverage_end && (
+                  <> · Hourly coverage: {forecast.zones[0].coverage_start.slice(5, 16).replace("T", " ")} to {forecast.zones[0].coverage_end.slice(5, 16).replace("T", " ")} IST ({forecast.zones[0].coverage_hours}h)</>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge tone={forecast?.available ? "blue" : "moderate"}>
+              {forecast?.available ? (forecast.source || "Live Forecast") : "Live forecast unavailable"}
+            </Badge>
+            <button
+              type="button"
+              onClick={() => void loadForecast()}
+              disabled={forecastLoading}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--teal)] text-[11px] font-semibold text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${forecastLoading ? "animate-spin" : ""}`} />
+              <span>{forecastLoading ? "Refreshing..." : "Refresh Forecast"}</span>
+            </button>
+          </div>
         </div>
+        {forecastError && (
+          <div className="mb-2 p-2 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[11px] text-[#FFB3BA]">
+            Latest forecast refresh failed: {forecastError}
+          </div>
+        )}
         {forecast?.available ? (
-          <>
-            <p className="text-[11px] text-[var(--text-secondary)] mb-2">
-              Projected risk &amp; flood-likelihood computed on <b>real Open-Meteo forecast rainfall</b> — early-warning lead time. Model estimate, not a validated hydrological forecast.
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-[12px]">
-                <thead>
-                  <tr className="border-b border-[var(--border-hairline)] text-[10.5px] uppercase tracking-wider text-[var(--text-muted)] text-left">
-                    <th className="py-2 pr-3">Zone</th>
-                    <th className="py-2 pr-3">+6h</th>
-                    <th className="py-2 pr-3">+12h</th>
-                    <th className="py-2 pr-3">+24h</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1E384D]/70">
-                  {forecast.zones.map((z) => (
-                    <tr key={z.zone_id}>
-                      <td className="py-2 pr-3 font-semibold text-[var(--text-primary)]">{z.zone_name}</td>
-                      {["6h", "12h", "24h"].map((h) => {
-                        const p = z.projections.find((x) => x.horizon === h);
+          (() => {
+            const has72h = forecast.zones.some((z) => z.projections.some((p) => p.horizon === "72h"));
+            const horizons = has72h ? ["6h", "12h", "24h", "48h", "72h"] : ["6h", "12h", "24h", "48h"];
+            return (
+              <>
+                <p className="text-[11px] text-[var(--text-secondary)] mb-2">
+                  {forecast.data_note || "Model estimates derived from live Open-Meteo rainfall forecasts. Not exact flood depth, precise timing, or confirmed affected areas."}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[12px]">
+                    <thead>
+                      <tr className="border-b border-[var(--border-hairline)] text-[10.5px] uppercase tracking-wider text-[var(--text-muted)] text-left">
+                        <th className="py-2 pr-3">Zone</th>
+                        {horizons.map((h) => (
+                          <th key={h} className="py-2 pr-3">+{h}</th>
+                        ))}
+                        <th className="py-2 pr-3">Key Estimate Drivers</th>
+                        <th className="py-2">Suggested Preparations</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1E384D]/70">
+                      {forecast.zones.map((z) => {
+                        const peakProj =
+                          z.projections.find((p) => p.horizon === z.peak_horizon) || z.projections[0];
                         return (
-                          <td key={h} className="py-2 pr-3">
-                            {p ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <Badge tone={toneFromBand(p.risk_level)}>{p.risk_level}</Badge>
-                                <span className="text-[10.5px] text-[var(--text-muted)]">{p.rainfall_mm}mm</span>
-                              </span>
-                            ) : <span className="text-[var(--text-muted)]">—</span>}
-                          </td>
+                          <tr key={z.zone_id}>
+                            <td className="py-2 pr-3 font-semibold text-[var(--text-primary)] whitespace-nowrap">
+                              {z.zone_name}
+                            </td>
+                            {horizons.map((h) => {
+                              const p = z.projections.find((x) => x.horizon === h);
+                              return (
+                                <td key={h} className="py-2 pr-3 whitespace-nowrap">
+                                  {p ? (
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <Badge tone={toneFromBand(p.risk_level)}>{p.risk_level}</Badge>
+                                      <span className="text-[10.5px] text-[var(--text-muted)]">{p.rainfall_mm}mm</span>
+                                    </span>
+                                  ) : (
+                                    <span className="text-[var(--text-muted)]">—</span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                            <td className="py-2 pr-3 text-[11px] text-[var(--text-secondary)] max-w-[260px]">
+                              {peakProj?.reasons?.slice(0, 2).join(" ") || "Normal baseline conditions."}
+                            </td>
+                            <td className="py-2 text-[11px] text-[var(--text-secondary)] max-w-[260px]">
+                              {z.prep_actions && z.prep_actions.length > 0
+                                ? z.prep_actions.slice(0, 2).map((a) => a.action).join(" • ")
+                                : "Monitor rainfall and drainage."}
+                            </td>
+                          </tr>
                         );
                       })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()
         ) : (
-          <p className="text-[12px] text-[var(--text-secondary)]">
-            {forecast?.reason || "Loading forecast…"} Forecasting requires live connectivity; in offline mode the system operates on scenario/simulated rainfall instead. (Production integrates IMD/Open-Meteo feeds — see DEPLOYMENT.md.)
-          </p>
+          <div className="text-[12px] text-[var(--text-secondary)] space-y-1">
+            <p className="font-semibold text-[var(--text-primary)]">
+              Live forecast unavailable — {forecast?.reason || (forecastLoading ? "Checking live provider..." : "Provider unreachable.")}
+            </p>
+            {forecast?.last_successful_update_at && (
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Last successful fetch by FloodIQ: {forecast.last_successful_update_at.slice(0, 19).replace("T", " ")} UTC (not shown as current forecast).
+              </p>
+            )}
+          </div>
         )}
       </div>
 
@@ -405,6 +468,60 @@ export default function FloodRiskPage() {
           </tbody>
         </table>
       </div>
+
+      {/* Risk-Triggered Preparedness Actions (persisted in SQLite) */}
+      {checklists.length > 0 && (
+        <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[var(--teal)] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-1.5">
+            <h2 className="text-[13px] font-bold text-[var(--text-primary)]">
+              Risk-Triggered Preparedness Actions
+            </h2>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              Triggered when zone risk rises &middot; Completion persisted in SQLite
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {checklists.map((chk) => (
+              <div
+                key={chk.checklist_id}
+                className="p-3 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[12.5px] font-bold text-[var(--text-primary)]">{chk.zone_name}</div>
+                    <div className="text-[10.5px] text-[var(--text-muted)]">
+                      Trigger: {chk.triggered_from} &rarr; {chk.triggered_to} ({chk.trigger_source})
+                    </div>
+                  </div>
+                  <Badge tone={toneFromBand(chk.triggered_to)}>{chk.progress_label}</Badge>
+                </div>
+                <div className="space-y-1.5">
+                  {chk.actions.map((act) => (
+                    <label
+                      key={act.action_id}
+                      className="flex items-start gap-2 text-[11.5px] text-[var(--text-secondary)] cursor-pointer select-none"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={act.completed}
+                        onChange={async (e) => {
+                          const next = e.target.checked;
+                          await api.togglePreparednessAction(act.action_id, next);
+                          await loadChecklists();
+                        }}
+                        className="mt-0.5 accent-[var(--teal)] cursor-pointer"
+                      />
+                      <span className={act.completed ? "line-through text-[var(--text-muted)]" : "text-[var(--text-primary)]"}>
+                        {act.action_text}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Real-World Dataset & Historical Context Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

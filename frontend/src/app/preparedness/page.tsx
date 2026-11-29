@@ -13,6 +13,7 @@ export default function PreparednessPage() {
   const [rawZones, setRawZones] = useState<ZoneRaw[]>([]);
   const [teams, setTeams] = useState<ResponseTeam[]>([]);
   const [selectedZoneId, setSelectedZoneId] = useState<string>("");
+  const [forecastUnavailableReason, setForecastUnavailableReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -23,6 +24,11 @@ export default function PreparednessPage() {
         setZones(riskRes.zones);
         setRawZones(rawList);
         setTeams(teamList);
+        setForecastUnavailableReason(
+          !isSim && riskRes.forecast_available === false
+            ? riskRes.forecast_error || "Live forecast unavailable."
+            : null
+        );
         setError(null);
         setSelectedZoneId((prev) =>
           prev && riskRes.zones.some((z) => z.zone_id === prev) ? prev : riskRes.zones[0]?.zone_id || ""
@@ -43,6 +49,14 @@ export default function PreparednessPage() {
     return (
       <div className="p-4 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[13px]">
         Failed to load Preparedness data ({error}). Ensure FastAPI is running.
+      </div>
+    );
+  }
+
+  if (forecastUnavailableReason) {
+    return (
+      <div className="p-4 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[13px]">
+        <b>Live forecast unavailable</b> — {forecastUnavailableReason}
       </div>
     );
   }
@@ -101,7 +115,9 @@ export default function PreparednessPage() {
 
         <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Scenario Rainfall</span>
+            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+              {isSim ? "Demo / What-if Rainfall" : "24h Forecast Rainfall"}
+            </span>
             <Badge tone="teal">{activeZone.rainfall_source}</Badge>
           </div>
           <div className="mt-1 text-[22px] font-bold text-[var(--text-primary)]">

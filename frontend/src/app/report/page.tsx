@@ -262,7 +262,7 @@ export default function CitizenReportingPage() {
                     </div>
                     <div>
                       <Badge tone={result.incident.triage_mode === "groq" ? "low" : "blue"}>
-                        Mode: {result.incident.triage_mode === "groq" ? "Groq AI" : "Rule-Based Fallback"}
+                        Mode: {result.incident.triage_mode === "groq" ? "Automated Triage" : "Rule-Based Fallback"}
                       </Badge>
                     </div>
                   </div>
@@ -314,9 +314,12 @@ export default function CitizenReportingPage() {
 
               <div className="p-3 rounded-[4px] bg-[var(--bg-rail)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)]">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--teal)] mb-1">
-                  Triage Rationale ({zoneNameById.get(result.incident.zone_id) || result.incident.zone_id})
+                  INCIDENT SUMMARY ({zoneNameById.get(result.incident.zone_id) || result.incident.zone_id})
                 </div>
-                {result.incident.ai_rationale}
+                <div>{result.incident.ai_rationale}</div>
+                <div className="text-[10.5px] text-[var(--text-muted)] mt-1">
+                  Automated triage suggestion — officer review required.
+                </div>
               </div>
 
               <div className="pt-1 space-y-1.5">

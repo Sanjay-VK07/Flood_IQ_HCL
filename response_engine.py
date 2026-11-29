@@ -331,13 +331,26 @@ def recommend_team(
 
     best = scored_candidates[0]
     alternatives = scored_candidates[1:]
+    has_coords = inc_lat is not None and inc_lon is not None
+    min_dist = min(c["distance_km"] for c in scored_candidates)
+    is_closest = has_coords and best["distance_km"] == min_dist
+
+    short_parts = ["available"]
+    if best["specialty_score"] >= 45.0:
+        short_parts.append("right specialty")
+    if is_closest:
+        short_parts.append(f"closest ({best['distance_desc']})")
+    elif has_coords:
+        short_parts.append(best["distance_desc"])
+    else:
+        short_parts.append("distance unverified (zone fallback)")
 
     return {
         "recommended_team": best["team"],
         "match_score": best["match_score"],
         "match_reason": (
-            f"Recommended '{best['team']['team_name']}' ({best['team']['specialty']}) — "
-            f"{best['reason']} with overall suitability score of {best['match_score']}/100."
+            f"{best['team']['team_name']} recommended: {', '.join(short_parts)} "
+            f"— {best['reason']} ({best['match_score']}/100)."
         ),
         "distance_km": best["distance_km"],
         "distance_desc": best["distance_desc"],

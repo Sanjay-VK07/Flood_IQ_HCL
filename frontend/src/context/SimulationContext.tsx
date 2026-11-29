@@ -18,7 +18,7 @@ const SimulationContext = createContext<SimulationState | null>(null);
 
 export function SimulationProvider({ children }: { children: React.ReactNode }) {
   const [rainfallMm, setRainfallMm] = useState<number>(20);
-  const [useSimulation, setUseSimulation] = useState<boolean>(true);
+  const [useSimulation, setUseSimulation] = useState<boolean>(false);
   const [refreshTick, setRefreshTick] = useState<number>(0);
   const [resetting, setResetting] = useState<boolean>(false);
 
@@ -31,7 +31,7 @@ export function SimulationProvider({ children }: { children: React.ReactNode }) 
     try {
       await api.resetDemo();
       setRainfallMm(20);
-      setUseSimulation(true);
+      setUseSimulation(false);
       setRefreshTick((t) => t + 1);
     } finally {
       setResetting(false);

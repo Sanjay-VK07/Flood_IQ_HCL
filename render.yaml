@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: floodiq-api
+    runtime: python
+    plan: free
+    branch: floodiq-final-stabilization
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt && python train_model.py
+    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: OFFLINE_MODE
+        value: "false"
+      - key: FLOODIQ_AUTH_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://floodiq-web.onrender.com
+      # Optional: add GROQ_API_KEY in the Render dashboard for LLM triage (rule-based fallback works without it).
+      # If you upgrade to a paid plan and attach a persistent disk mounted at /data, also set:
+      #   DATABASE_PATH=/data/floodiq.db
+      #   VOICE_STORAGE_DIR=/data/voice_reports
+
+  - type: web
+    name: floodiq-web
+    runtime: node
+    plan: free
+    branch: floodiq-final-stabilization
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start -- -H 0.0.0.0 -p $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: NEXT_PUBLIC_API_URL
+        value: https://floodiq-api.onrender.com

@@ -76,13 +76,20 @@ export interface ForecastProjection {
   rainfall_mm: number;
   risk_score: number;
   risk_level: RiskBand;
+  reasons?: string[];
   flood_likelihood: FloodLikelihood;
 }
 
 export interface ForecastZone {
   zone_id: string;
   zone_name: string;
-  issued_at: string | null;
+  fetched_at?: string | null;
+  coverage_start?: string | null;
+  coverage_end?: string | null;
+  coverage_hours?: number | null;
+  peak_risk_level?: RiskBand;
+  peak_horizon?: string | null;
+  prep_actions?: PrepAction[];
   projections: ForecastProjection[];
 }
 
@@ -90,8 +97,36 @@ export interface ForecastResponse {
   available: boolean;
   reason?: string;
   source?: string;
+  fetched_at?: string | null;
+  last_successful_update_at?: string | null;
   data_note?: string;
   zones: ForecastZone[];
+}
+
+export interface PreparednessActionItem {
+  action_id: string;
+  checklist_id: string;
+  zone_id: string;
+  action_text: string;
+  reason: string;
+  completed: boolean;
+  completed_by: string | null;
+  completed_at: string | null;
+}
+
+export interface PreparednessChecklist {
+  checklist_id: string;
+  zone_id: string;
+  zone_name: string;
+  triggered_from: string;
+  triggered_to: RiskBand;
+  trigger_source: string;
+  rainfall_mm: number;
+  created_at: string;
+  actions: PreparednessActionItem[];
+  completed_count: number;
+  total_count: number;
+  progress_label: string;
 }
 
 export interface Advisory {
@@ -136,6 +171,11 @@ export interface AssignedTeamView {
 export interface Incident {
   incident_id: string;
   zone_id: string;
+  zone_name?: string;
+  zone_latitude?: number | null;
+  zone_longitude?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
   description: string;
   location_text: string;
   reported_category: string;
@@ -158,6 +198,11 @@ export interface Incident {
   reporter_type?: string | null;
   tracking_code?: string | null;
   photo_data_url?: string | null;
+  report_language?: "en" | "hi" | "te" | string;
+  voice_audio_path?: string | null;
+  voice_audio_mime?: string | null;
+  voice_duration_sec?: number | null;
+  voice_size_bytes?: number | null;
   assigned_team?: AssignedTeamView | null;
   created_at: string;
   updated_at: string;
@@ -251,7 +296,14 @@ export interface WeatherContext {
   mode: string;
   source_label: string;
   use_simulation: boolean;
-  rainfall_mm: number;
+  rainfall_mm: number | null;
+  forecast_available?: boolean;
+  forecast_error?: string | null;
+  fetched_at?: string | null;
+  last_successful_update_at?: string | null;
+  coverage_start?: string | null;
+  coverage_end?: string | null;
+  coverage_hours?: number | null;
 }
 
 export interface DashboardResponse {
@@ -271,6 +323,13 @@ export interface RiskResponse {
   model_mode?: string;
   ml_signal?: string;
   dataset_available?: boolean;
+  forecast_available?: boolean;
+  forecast_error?: string | null;
+  fetched_at?: string | null;
+  last_successful_update_at?: string | null;
+  coverage_start?: string | null;
+  coverage_end?: string | null;
+  coverage_hours?: number | null;
   zones: EvaluatedZone[];
   summary: Record<RiskBand, number>;
 }
