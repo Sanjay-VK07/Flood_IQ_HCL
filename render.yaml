@@ -3,7 +3,7 @@ services:
     name: floodiq-api
     runtime: python
     plan: free
-    branch: floodiq-final-stabilization
+    branch: main
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt && python train_model.py
     startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
@@ -15,7 +15,7 @@ services:
       - key: FLOODIQ_AUTH_SECRET
         generateValue: true
       - key: CORS_ORIGINS
-        value: https://floodiq-web.onrender.com
+        value: https://floodiq-web.onrender.com,https://flood-iq-hcl.vercel.app
       # Optional: add GROQ_API_KEY in the Render dashboard for LLM triage (rule-based fallback works without it).
       # If you upgrade to a paid plan and attach a persistent disk mounted at /data, also set:
       #   DATABASE_PATH=/data/floodiq.db
@@ -25,7 +25,7 @@ services:
     name: floodiq-web
     runtime: node
     plan: free
-    branch: floodiq-final-stabilization
+    branch: main
     rootDir: frontend
     buildCommand: npm ci && npm run build
     startCommand: npm run start -- -H 0.0.0.0 -p $PORT
