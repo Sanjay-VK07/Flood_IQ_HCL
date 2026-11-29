@@ -133,7 +133,9 @@ class CreateIncidentRequest(BaseModel):
     report_language: str = Field(default="en", max_length=8)
 
 
-VOICE_STORAGE_DIR = Path(__file__).resolve().parent / "data" / "voice_reports"
+VOICE_STORAGE_DIR = Path(
+    os.getenv("VOICE_STORAGE_DIR", str(Path(__file__).resolve().parent / "data" / "voice_reports"))
+)
 ALLOWED_VOICE_MIMES: dict[str, str] = {
     "audio/webm": ".webm",
     "audio/ogg": ".ogg",
