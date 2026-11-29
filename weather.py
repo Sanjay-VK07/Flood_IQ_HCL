@@ -338,14 +338,17 @@ def clear_cache() -> None:
 
 _last_forecast_success_at: Optional[str] = None
 _forecast_cache: Optional[tuple[float, str, Dict[str, Any]]] = None
-_FORECAST_CACHE_TTL_SEC = 180.0
+_FORECAST_CACHE_TTL_SEC = 600.0
+_rate_limit_until: float = 0.0
+_RATE_LIMIT_COOLDOWN_SEC = 60.0
 
 
 def reset_forecast_state() -> None:
-    """Reset forecast last-success timestamp and cache (for tests)."""
-    global _last_forecast_success_at, _forecast_cache
+    """Reset forecast last-success timestamp, cache, and rate-limit cooldown (for tests)."""
+    global _last_forecast_success_at, _forecast_cache, _rate_limit_until
     _last_forecast_success_at = None
     _forecast_cache = None
+    _rate_limit_until = 0.0
 
 
 def is_forecast_fresh(fetched_at: Optional[str]) -> bool:
@@ -456,7 +459,7 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
     Honest offline/failure behaviour: never substitutes sample or stale data;
     returns available=False with a clear reason and last_successful_update_at.
     """
-    global _last_forecast_success_at, _forecast_cache
+    global _last_forecast_success_at, _forecast_cache, _rate_limit_until
 
     if OFFLINE_MODE:
         return {
@@ -480,6 +483,14 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
         cached_at, cached_key, cached_val = _forecast_cache
         if cached_key == cache_key and (now_mono - cached_at) < _FORECAST_CACHE_TTL_SEC:
             return dict(cached_val)
+
+    if len(zones) > 1 and now_mono < _rate_limit_until:
+        return {
+            "available": False,
+            "reason": "Forecast provider rate-limited requests (HTTP 429). Cooling down before retry.",
+            "last_successful_update_at": _last_forecast_success_at,
+            "zones": {},
+        }
 
     out: Dict[str, Any] = {}
     errors: List[str] = []
@@ -513,6 +524,7 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
             if resp.status_code in (401, 403):
                 errors.append(f"Invalid or unauthorized weather API key (HTTP {resp.status_code}).")
             elif resp.status_code == 429:
+                _rate_limit_until = time.monotonic() + _RATE_LIMIT_COOLDOWN_SEC
                 errors.append("Forecast provider rate-limited requests (HTTP 429). Please retry shortly.")
             else:
                 resp.raise_for_status()
