@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import logging
 import math
+import random
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
@@ -338,17 +340,31 @@ def clear_cache() -> None:
 
 _last_forecast_success_at: Optional[str] = None
 _forecast_cache: Optional[tuple[float, str, Dict[str, Any]]] = None
+_last_good_forecast: Optional[tuple[float, str, Dict[str, Any]]] = None
 _FORECAST_CACHE_TTL_SEC = 600.0
+_FORECAST_STALE_FALLBACK_SEC = 6 * 3600.0
 _rate_limit_until: float = 0.0
 _RATE_LIMIT_COOLDOWN_SEC = 60.0
+_forecast_lock = threading.Lock()
 
 
 def reset_forecast_state() -> None:
     """Reset forecast last-success timestamp, cache, and rate-limit cooldown (for tests)."""
-    global _last_forecast_success_at, _forecast_cache, _rate_limit_until
+    global _last_forecast_success_at, _forecast_cache, _last_good_forecast, _rate_limit_until
     _last_forecast_success_at = None
     _forecast_cache = None
+    _last_good_forecast = None
     _rate_limit_until = 0.0
+
+
+def _parse_retry_after(header_val: Optional[str]) -> float:
+    if not header_val:
+        return _RATE_LIMIT_COOLDOWN_SEC
+    try:
+        secs = float(header_val.strip())
+        return max(15.0, min(300.0, secs))
+    except (TypeError, ValueError):
+        return _RATE_LIMIT_COOLDOWN_SEC
 
 
 def is_forecast_fresh(fetched_at: Optional[str]) -> bool:
@@ -459,7 +475,7 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
     Honest offline/failure behaviour: never substitutes sample or stale data;
     returns available=False with a clear reason and last_successful_update_at.
     """
-    global _last_forecast_success_at, _forecast_cache, _rate_limit_until
+    global _last_forecast_success_at, _forecast_cache, _last_good_forecast, _rate_limit_until
 
     if OFFLINE_MODE:
         return {
@@ -478,33 +494,48 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
         }
 
     cache_key = ",".join(str(z["zone_id"]) for z in zones)
-    now_mono = time.monotonic()
-    if len(zones) > 1 and _forecast_cache is not None:
-        cached_at, cached_key, cached_val = _forecast_cache
-        if cached_key == cache_key and (now_mono - cached_at) < _FORECAST_CACHE_TTL_SEC:
-            return dict(cached_val)
 
-    if len(zones) > 1 and now_mono < _rate_limit_until:
+    def _stale_fallback(reason: str) -> Dict[str, Any]:
+        if len(zones) > 1 and _last_good_forecast is not None:
+            saved_at, saved_key, saved_val = _last_good_forecast
+            age_sec = time.monotonic() - saved_at
+            if saved_key == cache_key and age_sec <= _FORECAST_STALE_FALLBACK_SEC:
+                cached_copy = dict(saved_val)
+                cached_copy["cached"] = True
+                cached_copy["cache_reason"] = reason
+                cached_copy["source"] = "Cached Open-Meteo forecast (live provider temporarily unavailable)"
+                return cached_copy
         return {
             "available": False,
-            "reason": "Forecast provider rate-limited requests (HTTP 429). Cooling down before retry.",
+            "reason": reason,
             "last_successful_update_at": _last_forecast_success_at,
             "zones": {},
         }
 
-    out: Dict[str, Any] = {}
-    errors: List[str] = []
+    with _forecast_lock:
+        now_mono = time.monotonic()
+        if len(zones) > 1 and _forecast_cache is not None:
+            cached_at, cached_key, cached_val = _forecast_cache
+            if cached_key == cache_key and (now_mono - cached_at) < _FORECAST_CACHE_TTL_SEC:
+                return dict(cached_val)
 
-    if len(zones) == 1:
-        z = zones[0]
-        res = _fetch_forecast_hourly(z["latitude"], z["longitude"])
-        if res and res.get("ok"):
-            out[z["zone_id"]] = res
-        elif res and res.get("error"):
-            errors.append(res["error"])
-    else:
-        # Single batched Open-Meteo request for all zones avoids per-zone rate limits (HTTP 429).
-        try:
+        if len(zones) > 1 and now_mono < _rate_limit_until:
+            return _stale_fallback(
+                "Forecast provider rate-limited requests (HTTP 429). Cooling down before retry."
+            )
+
+        out: Dict[str, Any] = {}
+        errors: List[str] = []
+
+        if len(zones) == 1:
+            z = zones[0]
+            res = _fetch_forecast_hourly(z["latitude"], z["longitude"])
+            if res and res.get("ok"):
+                out[z["zone_id"]] = res
+            elif res and res.get("error"):
+                errors.append(res["error"])
+        else:
+            # Single batched Open-Meteo request with bounded retry + jitter for transient errors.
             params: Dict[str, Any] = {
                 "latitude": ",".join(str(round(z["latitude"], 4)) for z in zones),
                 "longitude": ",".join(str(round(z["longitude"], 4)) for z in zones),
@@ -515,67 +546,77 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
             if WEATHER_API_KEY:
                 params["apikey"] = WEATHER_API_KEY
 
-            resp = requests.get(
-                OPEN_METEO_BASE_URL,
-                params=params,
-                headers={"User-Agent": "FloodIQ/1.0"},
-                timeout=WEATHER_API_TIMEOUT,
-            )
-            if resp.status_code in (401, 403):
-                errors.append(f"Invalid or unauthorized weather API key (HTTP {resp.status_code}).")
-            elif resp.status_code == 429:
-                _rate_limit_until = time.monotonic() + _RATE_LIMIT_COOLDOWN_SEC
-                errors.append("Forecast provider rate-limited requests (HTTP 429). Please retry shortly.")
-            else:
-                resp.raise_for_status()
-                fetch_utc = datetime.now(timezone.utc)
-                payload = resp.json()
-                if isinstance(payload, list) and len(payload) == len(zones):
-                    for z, item in zip(zones, payload):
-                        res = _parse_hourly_payload(item if isinstance(item, dict) else {}, fetch_utc)
-                        if res.get("ok"):
-                            out[z["zone_id"]] = res
-                        elif res.get("error"):
-                            errors.append(res["error"])
-                elif isinstance(payload, dict):
-                    for z in zones:
-                        res = _parse_hourly_payload(payload, fetch_utc)
-                        if res.get("ok"):
-                            out[z["zone_id"]] = res
-                        elif res.get("error"):
-                            errors.append(res["error"])
-                else:
-                    errors.append("Forecast provider returned unexpected batch format.")
-        except requests.exceptions.Timeout:
-            logger.warning("Open-Meteo batched forecast timeout")
-            errors.append("Weather provider request timed out.")
-        except requests.exceptions.HTTPError as e:
-            code = e.response.status_code if e.response is not None else "HTTP"
-            logger.warning("Open-Meteo batched forecast HTTP error (%s)", code)
-            errors.append(f"Forecast provider unreachable (HTTP {code}).")
-        except Exception as e:  # pragma: no cover - network dependent
-            logger.warning("Open-Meteo batched forecast error: %s", type(e).__name__)
-            errors.append(f"Forecast provider unreachable ({type(e).__name__}).")
+            for attempt in range(2):
+                try:
+                    resp = requests.get(
+                        OPEN_METEO_BASE_URL,
+                        params=params,
+                        headers={"User-Agent": "FloodIQ/1.0"},
+                        timeout=WEATHER_API_TIMEOUT,
+                    )
+                    if resp.status_code in (401, 403):
+                        errors.append(f"Invalid or unauthorized weather API key (HTTP {resp.status_code}).")
+                        break
+                    if resp.status_code == 429:
+                        cooldown = _parse_retry_after(resp.headers.get("Retry-After"))
+                        _rate_limit_until = time.monotonic() + cooldown
+                        errors.append("Forecast provider rate-limited requests (HTTP 429). Please retry shortly.")
+                        break
+                    if resp.status_code in (502, 503, 504) and attempt == 0:
+                        time.sleep(0.4 + random.uniform(0.1, 0.5))
+                        continue
+                    resp.raise_for_status()
+                    fetch_utc = datetime.now(timezone.utc)
+                    payload = resp.json()
+                    if isinstance(payload, list) and len(payload) == len(zones):
+                        for z, item in zip(zones, payload):
+                            res = _parse_hourly_payload(item if isinstance(item, dict) else {}, fetch_utc)
+                            if res.get("ok"):
+                                out[z["zone_id"]] = res
+                            elif res.get("error"):
+                                errors.append(res["error"])
+                    elif isinstance(payload, dict):
+                        for z in zones:
+                            res = _parse_hourly_payload(payload, fetch_utc)
+                            if res.get("ok"):
+                                out[z["zone_id"]] = res
+                            elif res.get("error"):
+                                errors.append(res["error"])
+                    else:
+                        errors.append("Forecast provider returned unexpected batch format.")
+                    break
+                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                    if attempt == 0:
+                        time.sleep(0.4 + random.uniform(0.1, 0.5))
+                        continue
+                    logger.warning("Open-Meteo batched forecast %s", type(e).__name__)
+                    errors.append("Weather provider request timed out.")
+                except requests.exceptions.HTTPError as e:
+                    code = e.response.status_code if e.response is not None else "HTTP"
+                    logger.warning("Open-Meteo batched forecast HTTP error (%s)", code)
+                    errors.append(f"Forecast provider unreachable (HTTP {code}).")
+                    break
+                except Exception as e:  # pragma: no cover - network dependent
+                    logger.warning("Open-Meteo batched forecast error: %s", type(e).__name__)
+                    errors.append(f"Forecast provider unreachable ({type(e).__name__}).")
+                    break
 
-    if not out:
-        reason = errors[0] if errors else "Forecast provider unreachable."
-        return {
-            "available": False,
-            "reason": reason,
+        if not out:
+            reason = errors[0] if errors else "Forecast provider unreachable."
+            return _stale_fallback(reason)
+
+        fetched_at = datetime.now(timezone.utc).isoformat()
+        _last_forecast_success_at = fetched_at
+        source_label = "Open-Meteo Forecast API (API key)" if WEATHER_API_KEY else "Open-Meteo Forecast API (no key required)"
+        result = {
+            "available": True,
+            "cached": False,
+            "source": source_label,
+            "fetched_at": fetched_at,
             "last_successful_update_at": _last_forecast_success_at,
-            "zones": {},
+            "zones": out,
         }
-
-    fetched_at = datetime.now(timezone.utc).isoformat()
-    _last_forecast_success_at = fetched_at
-    source_label = "Open-Meteo Forecast API (API key)" if WEATHER_API_KEY else "Open-Meteo Forecast API (no key required)"
-    result = {
-        "available": True,
-        "source": source_label,
-        "fetched_at": fetched_at,
-        "last_successful_update_at": _last_forecast_success_at,
-        "zones": out,
-    }
-    if len(zones) > 1:
-        _forecast_cache = (time.monotonic(), cache_key, result)
-    return result
+        if len(zones) > 1:
+            _forecast_cache = (time.monotonic(), cache_key, result)
+            _last_good_forecast = (time.monotonic(), cache_key, result)
+        return result

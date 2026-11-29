@@ -324,6 +324,8 @@ export interface RiskResponse {
   ml_signal?: string;
   dataset_available?: boolean;
   forecast_available?: boolean;
+  forecast_cached?: boolean;
+  cache_reason?: string | null;
   forecast_error?: string | null;
   fetched_at?: string | null;
   last_successful_update_at?: string | null;

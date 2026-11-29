@@ -160,9 +160,13 @@ export default function CitizenPortalPage() {
   const [trackingLoading, setTrackingLoading] = useState(false);
 
   const [liveForecastAvailable, setLiveForecastAvailable] = useState<boolean>(true);
+  const [forecastCached, setForecastCached] = useState<boolean>(false);
+  const [forecastFetchedAt, setForecastFetchedAt] = useState<string | null>(null);
   const [liveForecastReason, setLiveForecastReason] = useState<string | null>(null);
+  const [loadingRisk, setLoadingRisk] = useState<boolean>(true);
 
   const loadBaseData = useCallback(async () => {
+    setLoadingRisk(true);
     try {
       const [zList, riskRes] = await Promise.all([
         api.getZones(),
@@ -171,15 +175,20 @@ export default function CitizenPortalPage() {
       setZones(zList);
       setRiskZones(riskRes.zones);
       setLiveForecastAvailable(riskRes.forecast_available !== false);
-      setLiveForecastReason(riskRes.forecast_error || null);
-      if (zList.length > 0 && !zList.some((z) => z.zone_id === zoneId)) {
-        setZoneId(zList[0].zone_id);
+      setForecastCached(Boolean(riskRes.forecast_cached));
+      setForecastFetchedAt(riskRes.fetched_at || riskRes.last_successful_update_at || null);
+      setLiveForecastReason(riskRes.cache_reason || riskRes.forecast_error || null);
+      if (zList.length > 0) {
+        setZoneId((prev) => (zList.some((z) => z.zone_id === prev) ? prev : zList[0].zone_id));
       }
     } catch {
       setLiveForecastAvailable(false);
-      setLiveForecastReason("Live forecast unavailable.");
+      setForecastCached(false);
+      setLiveForecastReason("Unable to reach assessment service.");
+    } finally {
+      setLoadingRisk(false);
     }
-  }, [zoneId]);
+  }, []);
 
   const loadMyIncidents = useCallback(async () => {
     if (!user || (user.role !== "citizen" && user.role !== "authority")) {
@@ -654,13 +663,37 @@ export default function CitizenPortalPage() {
 
       <main className="max-w-4xl mx-auto px-4 pt-4 space-y-4">
         {/* Risk Advisory Strip */}
-        <div className="px-3 py-2 rounded-[8px] bg-[#FEF2F2] dark:bg-[#FF5364]/15 border border-[#FCA5A5] dark:border-[#FF5364]/40 flex items-center justify-between gap-2 text-[11.5px] font-bold text-[#991B1B] dark:text-[#FF8E99]">
+        <div
+          className={`px-3 py-2 rounded-[8px] border flex items-center justify-between gap-2 text-[11.5px] font-bold ${
+            !liveForecastAvailable
+              ? "bg-[var(--bg-elevated)] border-[var(--border-active)] text-[var(--text-secondary)]"
+              : forecastCached
+              ? "bg-[#FFFBEB] dark:bg-[#F59E0B]/15 border-[#FCD34D] dark:border-[#F59E0B]/45 text-[#92400E] dark:text-[#F59E0B]"
+              : highRiskCount > 0
+              ? "bg-[#FEF2F2] dark:bg-[#FF5364]/15 border-[#FCA5A5] dark:border-[#FF5364]/40 text-[#991B1B] dark:text-[#FF8E99]"
+              : "bg-[#ECFDF5] dark:bg-[#37C98A]/12 border-[#6EE7B7] dark:border-[#37C98A]/40 text-[#065F46] dark:text-[#37C98A]"
+          }`}
+        >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-[#DC2626] dark:bg-[#FF5364] shrink-0" />
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                !liveForecastAvailable
+                  ? "bg-slate-400"
+                  : forecastCached
+                  ? "bg-[#F59E0B]"
+                  : highRiskCount > 0
+                  ? "bg-[#DC2626] dark:bg-[#FF5364]"
+                  : "bg-[#10B981]"
+              }`}
+            />
             <span className="truncate">
-              {liveForecastAvailable
-                ? `FLOOD RISK ADVISORY: ${highRiskCount} OF ${riskZones.length || 5} HYDERABAD ZONES AT HIGH/CRITICAL RISK`
-                : `LIVE FORECAST UNAVAILABLE: ${liveForecastReason || "Provider unreachable"}`}
+              {!liveForecastAvailable
+                ? "Live weather temporarily unavailable — emergency reporting & tracking remain active"
+                : forecastCached
+                ? "Live weather temporarily unavailable — showing last available assessment"
+                : highRiskCount > 0
+                ? `FLOOD RISK ADVISORY: ${highRiskCount} OF ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT HIGH/CRITICAL RISK`
+                : `FLOOD RISK ADVISORY: ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT LOW/MODERATE RISK`}
             </span>
           </div>
           <span className="shrink-0 font-mono">
@@ -721,44 +754,88 @@ export default function CitizenPortalPage() {
         {tab === "overview" && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Critical Telemetry / Zone Flood Advisory Card */}
-              <div className="rounded-[12px] p-5 bg-[#DC2626] text-white space-y-3 shadow-sm">
-                <div className="flex items-center justify-between text-[10.5px] font-bold uppercase tracking-[0.06em]">
-                  <span className="px-2 py-0.5 rounded bg-white/15">Zone Risk Advisory</span>
-                  <span>{liveForecastAvailable ? "Open-Meteo Live Forecast" : "Forecast Unavailable"}</span>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-                  <div>
-                    <h1 className="text-[18px] font-bold leading-snug">
-                      {topZone
-                        ? `${topZone.zone_name}: ${topZone.risk_level} Flood Risk`
-                        : liveForecastAvailable
-                        ? "Hyderabad Urban Flood Monitoring"
-                        : "Live forecast unavailable"}
-                    </h1>
-                    <p className="text-[12.5px] text-white/90 mt-1">
-                      {topZone
-                        ? `Estimated risk index is ${topZone.risk_score}/100 under ${topZone.rainfall_mm} mm 24h forecast rainfall.`
-                        : liveForecastReason || "Monitor local flood risk and submit emergency reports directly to Municipal Authority."}
-                    </p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/20 text-[12px]">
-                  <div>
-                    <div className="text-[10px] uppercase text-white/80 font-bold">Highest Zone</div>
-                    <div className="font-bold text-[15px]">
-                      {topZone ? `${topZone.risk_score}/100` : "—"}
+              {/* Zone Flood Advisory Card (separated by risk level / cached / unavailable state) */}
+              {(() => {
+                const cardStyle = !liveForecastAvailable
+                  ? "bg-[#1E293B] text-white border border-slate-600"
+                  : forecastCached
+                  ? "bg-[#1E293B] text-white border border-amber-400/60"
+                  : topZone?.risk_level === "Critical"
+                  ? "bg-[#DC2626] text-white"
+                  : topZone?.risk_level === "High"
+                  ? "bg-[#D97706] text-white"
+                  : topZone?.risk_level === "Moderate"
+                  ? "bg-[#B45309] text-white"
+                  : "bg-[#0F766E] text-white";
+
+                const statusLabel = !liveForecastAvailable
+                  ? "No live assessment available"
+                  : forecastCached
+                  ? "Cached Assessment"
+                  : "Open-Meteo Live Forecast";
+
+                return (
+                  <div className={`rounded-[12px] p-5 space-y-3 shadow-sm ${cardStyle}`}>
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-[0.06em]">
+                      <span className="px-2 py-0.5 rounded bg-white/15">Zone Risk Advisory</span>
+                      <span>{statusLabel}</span>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                      <div>
+                        <h1 className="text-[18px] font-bold leading-snug">
+                          {topZone
+                            ? `${topZone.zone_name}: ${topZone.risk_level} Flood Risk`
+                            : liveForecastAvailable
+                            ? "Hyderabad Urban Flood Monitoring"
+                            : "Live weather temporarily unavailable"}
+                        </h1>
+                        <p className="text-[12.5px] text-white/90 mt-1">
+                          {topZone ? (
+                            forecastCached ? (
+                              <>
+                                Live weather temporarily unavailable — showing last available assessment (
+                                {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast
+                                {forecastFetchedAt ? `, fetched ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC` : ""}).
+                              </>
+                            ) : (
+                              `Estimated risk index is ${topZone.risk_score}/100 under ${topZone.rainfall_mm} mm 24h forecast rainfall.`
+                            )
+                          ) : (
+                            "Live forecast updates could not be retrieved right now. Emergency reporting, safety guidance, and incident tracking remain active."
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/20 text-[12px]">
+                      <div>
+                        <div className="text-[10px] uppercase text-white/80 font-bold">Highest Zone</div>
+                        <div className="font-bold text-[15px]">
+                          {topZone ? `${topZone.risk_score}/100` : "No assessment"}
+                        </div>
+                      </div>
+                      <div className="flex items-end justify-between gap-2">
+                        <div>
+                          <div className="text-[10px] uppercase text-white/80 font-bold">24h Forecast</div>
+                          <div className="font-bold text-[15px]">
+                            {liveForecastAvailable && topZone ? `${topZone.rainfall_mm} mm` : "Unavailable"}
+                          </div>
+                        </div>
+                        {(!liveForecastAvailable || forecastCached) && (
+                          <button
+                            type="button"
+                            onClick={() => void loadBaseData()}
+                            disabled={loadingRisk}
+                            className="px-2.5 py-1 rounded-[6px] bg-white/15 hover:bg-white/25 border border-white/25 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            {loadingRisk ? "Retrying..." : "Retry"}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[10px] uppercase text-white/80 font-bold">24h Forecast</div>
-                    <div className="font-bold text-[15px]">
-                      {liveForecastAvailable && topZone ? `${topZone.rainfall_mm} mm` : "Unavailable"}
-                    </div>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Priority SOS Line CTA Card (Matches Stitch Teal Card) */}
               <div className="rounded-[12px] p-5 bg-[#00685F] dark:bg-[#0D4F49] text-white flex flex-col justify-between space-y-4 shadow-sm">
@@ -818,33 +895,108 @@ export default function CitizenPortalPage() {
               style={{ boxShadow: "var(--card-shadow)" }}
               className="rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] p-4 space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <h2 className="text-[15px] font-bold text-[var(--text-primary)]">
-                  Neighborhood Risk Status
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[15px] font-bold text-[var(--text-primary)]">
+                    Neighborhood Risk Status
+                  </h2>
+                  {forecastCached && (
+                    <p className="text-[11px] text-[#92400E] dark:text-[#F59E0B] mt-0.5">
+                      Live weather temporarily unavailable — showing last available assessment.
+                    </p>
+                  )}
+                </div>
                 <span className="text-[11px] font-semibold text-[var(--teal)]">
-                  5 Assessment Zones
+                  {riskZones.length > 0
+                    ? `${riskZones.length} Assessment Zones`
+                    : `${zones.length} Assessment Zones`}
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {riskZones.map((z) => (
-                  <div
-                    key={z.zone_id}
-                    className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[13.5px] font-bold text-[var(--text-primary)] truncate">
-                        {z.zone_name}
+
+              {loadingRisk && zones.length === 0 && riskZones.length === 0 ? (
+                <div className="p-4 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-secondary)]">
+                  Loading neighborhood zone assessments...
+                </div>
+              ) : riskZones.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {riskZones.map((z) => {
+                    const safetyTip =
+                      z.risk_level === "Critical"
+                        ? "Move to higher ground or request rescue if water is rising."
+                        : z.risk_level === "High"
+                        ? "Avoid flooded roads, underpasses, and low bridges."
+                        : z.risk_level === "Moderate"
+                        ? "Watch drainage levels and keep emergency contacts handy."
+                        : "Normal caution — monitor local weather updates.";
+                    return (
+                      <div
+                        key={z.zone_id}
+                        className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-[13.5px] font-bold text-[var(--text-primary)] truncate">
+                            {z.zone_name}
+                          </div>
+                          <Badge tone={toneFromBand(z.risk_level)}>{z.risk_level}</Badge>
+                        </div>
+                        <div className="text-[11.5px] text-[var(--text-secondary)]">
+                          Risk: <strong className="text-[var(--text-primary)]">{z.risk_score}/100</strong> · 24h Rain:{" "}
+                          <strong className="text-[var(--text-primary)]">{z.rainfall_mm} mm</strong>
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)]">{safetyTip}</div>
                       </div>
-                      <div className="text-[11.5px] text-[var(--text-secondary)]">
-                        Risk: <strong className="text-[var(--text-primary)]">{z.risk_score}/100</strong> · Rain:{" "}
-                        {z.rainfall_mm} mm
-                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
+                    <span>
+                      {liveForecastReason || "Live weather forecast is temporarily unavailable."} Showing configured
+                      monitoring zones without fabricated risk scores.
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void loadBaseData()}
+                        disabled={loadingRisk}
+                        className="px-2.5 py-1 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[11.5px] font-bold text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
+                      >
+                        {loadingRisk ? "Retrying..." : "Retry"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTab("report")}
+                        className="px-2.5 py-1 rounded-[6px] bg-[var(--teal)] text-[var(--teal-fg)] text-[11.5px] font-bold cursor-pointer"
+                      >
+                        Report Emergency
+                      </button>
                     </div>
-                    <Badge tone={toneFromBand(z.risk_level)}>{z.risk_level}</Badge>
                   </div>
-                ))}
-              </div>
+                  {zones.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {zones.map((z) => (
+                        <div
+                          key={z.zone_id}
+                          className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-[13.5px] font-bold text-[var(--text-primary)] truncate">
+                              {z.zone_name}
+                            </div>
+                            <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[10.5px] font-semibold text-[var(--text-muted)]">
+                              No assessment
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            Awaiting live weather forecast. Report local flooding directly if observed.
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Quick My Reports / Track Banner */}

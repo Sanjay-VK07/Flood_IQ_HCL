@@ -274,8 +274,10 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
     avg_rain = round(sum(z["rainfall_mm"] for z in evaluated) / max(len(evaluated), 1), 1)
 
     return {
-        "mode": "live_open_meteo_forecast",
+        "mode": "cached_open_meteo_forecast" if fc.get("cached") else "live_open_meteo_forecast",
         "forecast_available": True,
+        "forecast_cached": bool(fc.get("cached")),
+        "cache_reason": fc.get("cache_reason"),
         "forecast_error": None,
         "fetched_at": fc.get("fetched_at"),
         "last_successful_update_at": fc.get("last_successful_update_at"),

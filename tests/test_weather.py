@@ -184,3 +184,43 @@ def test_forecast_incomplete_and_stale_and_invalid_key(monkeypatch):
         key_res = weather.get_forecast_for_zones([SAMPLE_ZONES[0]])
     assert key_res["available"] is False
     assert "Invalid or unauthorized weather API key" in key_res["reason"]
+
+
+def test_batched_forecast_429_uses_stale_cache_without_claiming_live(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    weather.reset_forecast_state()
+    monkeypatch.setattr(weather, "OFFLINE_MODE", False)
+    now_ist = (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+
+    # 1. If 429 happens with NO prior cached forecast -> available=False
+    resp_429 = MagicMock(status_code=429, headers={"Retry-After": "30"})
+    with patch("weather.requests.get", return_value=resp_429):
+        cold = weather.get_forecast_for_zones(SAMPLE_ZONES)
+    assert cold["available"] is False
+    assert "429" in cold["reason"]
+
+    # 2. Successful batched fetch populates cache & _last_good_forecast
+    weather.reset_forecast_state()
+    ok_batch = MagicMock(status_code=200)
+    ok_batch.json.return_value = [
+        _make_hourly_payload(now_ist, n_hours=60, precip_per_hour=1.0),
+        _make_hourly_payload(now_ist, n_hours=60, precip_per_hour=2.0),
+    ]
+    ok_batch.raise_for_status = MagicMock()
+    with patch("weather.requests.get", return_value=ok_batch) as mock_get:
+        live = weather.get_forecast_for_zones(SAMPLE_ZONES)
+    assert live["available"] is True
+    assert live["cached"] is False
+    assert mock_get.call_count == 1
+
+    # 3. Expire short TTL cache, then simulate HTTP 429 -> serves last good assessment marked cached=True
+    weather._forecast_cache = None
+    with patch("weather.requests.get", return_value=resp_429):
+        fallback = weather.get_forecast_for_zones(SAMPLE_ZONES)
+    assert fallback["available"] is True
+    assert fallback["cached"] is True
+    assert "Cached Open-Meteo forecast" in fallback["source"]
+    assert fallback["zones"]["begumpet"]["rainfall_24h"] == 24.0
+    assert fallback["zones"]["musi_riverfront"]["rainfall_24h"] == 48.0
+
