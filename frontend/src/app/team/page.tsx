@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   Clock,
+  ExternalLink,
   LogOut,
   MapPin,
   Play,
@@ -19,6 +20,9 @@ import { roleHomePath, useAuth } from "@/context/AuthContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { api } from "@/lib/api";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { IncidentLocationMap } from "@/components/IncidentLocationMap";
+import { VoiceAudioPlayer } from "@/components/VoiceAudioPlayer";
+import { formatReportLanguageLabel } from "@/lib/citizenI18n";
 import type { Incident, IncidentUpdate, ResponseTeam } from "@/lib/types";
 
 const STATUS_BADGE: Record<string, string> = {
@@ -314,11 +318,20 @@ export default function TeamPortalPage() {
                           </span>
                         )}
                       </div>
-                      <div className="text-[13px] font-semibold text-[var(--text-secondary)] flex items-center gap-1.5 mt-1.5">
+                      <div className="text-[13px] font-semibold text-[var(--text-secondary)] flex flex-wrap items-center gap-1.5 mt-1.5">
                         <MapPin className="w-4 h-4 text-[var(--teal)]" />
                         <span>
-                          {inc.zone_id} {inc.location_text ? `· ${inc.location_text}` : ""}
+                          {inc.zone_name || inc.zone_id} {inc.location_text ? `· ${inc.location_text}` : ""}
                         </span>
+                        {inc.latitude != null && inc.longitude != null ? (
+                          <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-primary)]">
+                            {inc.latitude.toFixed(5)}, {inc.longitude.toFixed(5)}
+                          </span>
+                        ) : (
+                          <span className="text-[10.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                            Approximate location
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -332,9 +345,28 @@ export default function TeamPortalPage() {
                     </span>
                   </div>
 
-                  <p className="text-[14px] text-[var(--text-primary)] leading-relaxed">
-                    {inc.description}
-                  </p>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)]">
+                        Language: {formatReportLanguageLabel(inc.report_language)}
+                      </span>
+                    </div>
+                    {inc.description ? (
+                      <p className="text-[14px] text-[var(--text-primary)] leading-relaxed">
+                        {inc.description}
+                      </p>
+                    ) : (
+                      <p className="text-[13px] italic text-[var(--text-muted)]">
+                        Voice-only report (no typed description)
+                      </p>
+                    )}
+                    {inc.voice_audio_path && (
+                      <VoiceAudioPlayer
+                        incidentId={inc.incident_id}
+                        durationSec={inc.voice_duration_sec}
+                      />
+                    )}
+                  </div>
 
                   {/* 3-Card Telemetry Row */}
                   <div className="grid grid-cols-3 gap-2 text-[12px]">
@@ -368,11 +400,59 @@ export default function TeamPortalPage() {
                   {inc.ai_rationale && (
                     <div className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border-l-4 border-[var(--teal)] text-[12px] text-[var(--text-secondary)]">
                       <strong className="text-[var(--teal)] uppercase text-[10.5px] block mb-0.5">
-                        Command Triage Note ({inc.triage_mode === "groq" ? "Groq AI" : "Rule-Based"})
+                        INCIDENT SUMMARY
                       </strong>
-                      {inc.ai_rationale}
+                      <div>{inc.ai_rationale}</div>
+                      <div className="text-[10.5px] text-[var(--text-muted)] mt-1">
+                        Automated triage suggestion — officer review required.
+                      </div>
                     </div>
                   )}
+
+                  {/* Incident Destination Map */}
+                  <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-[var(--text-secondary)]">
+                          Incident Location Map
+                        </div>
+                        {inc.latitude != null && inc.longitude != null ? (
+                          <p className="text-[12px] text-[var(--text-muted)]">
+                            Destination pin saved by reporter ({inc.latitude.toFixed(5)},{" "}
+                            {inc.longitude.toFixed(5)}).
+                            {inc.location_text ? ` Landmark: ${inc.location_text}.` : ""}
+                          </p>
+                        ) : (
+                          <p className="text-[12px] text-amber-700 dark:text-amber-300">
+                            Approximate location (zone-level only — no exact coordinates provided).
+                            {inc.location_text
+                              ? ` Use reported landmark: ${inc.location_text}.`
+                              : ` Centered on ${inc.zone_name || inc.zone_id} zone area.`}
+                          </p>
+                        )}
+                      </div>
+                      {inc.latitude != null && inc.longitude != null && (
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${inc.latitude},${inc.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border border-[var(--border-active)] bg-[var(--bg-panel)] hover:bg-[var(--bg-card-hover)] text-[11.5px] font-bold text-[var(--teal)]"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Open in Maps
+                        </a>
+                      )}
+                    </div>
+                    <IncidentLocationMap
+                      latitude={inc.latitude}
+                      longitude={inc.longitude}
+                      fallbackLat={inc.zone_latitude ?? 17.385}
+                      fallbackLon={inc.zone_longitude ?? 78.4867}
+                      approximate={inc.latitude == null || inc.longitude == null}
+                      label={inc.location_text || inc.zone_name || inc.zone_id}
+                      height={190}
+                    />
+                  </div>
 
                   {inc.photo_data_url && (
                     /* eslint-disable-next-line @next/next/no-img-element */

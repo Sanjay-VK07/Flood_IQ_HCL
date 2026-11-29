@@ -62,6 +62,20 @@ export default function CommandCenterPage() {
 
   return (
     <div className="space-y-4">
+      {/* Live Forecast Unavailable Banner (never silently falls back to scenario/cached) */}
+      {!isSim && data.weather.forecast_available === false && (
+        <div className="p-3 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[12.5px] space-y-1">
+          <div className="font-bold">
+            Live forecast unavailable — {data.weather.forecast_error || "Provider unreachable."}
+          </div>
+          {data.weather.last_successful_update_at && (
+            <div className="text-[11px]">
+              Last successful fetch by FloodIQ: {data.weather.last_successful_update_at.slice(0, 19).replace("T", " ")} UTC
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 4-Card KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
@@ -155,7 +169,11 @@ export default function CommandCenterPage() {
             <h2 className="text-[14px] font-bold text-[var(--text-primary)]">Hyderabad Urban Catchment</h2>
             <span className="text-[11px] text-[var(--text-muted)]">
               {data.zones.length} Assessment Zones &middot;{" "}
-              {isSim ? `${rainfallMm} mm Scenario` : "Open-Meteo Weather Data"}
+              {isSim
+                ? `Demo / What-if (${rainfallMm} mm)`
+                : data.weather.forecast_available
+                ? `${data.weather.source_label} · Fetched ${data.weather.fetched_at?.slice(0, 16).replace("T", " ")} UTC`
+                : "Live forecast unavailable"}
             </span>
           </div>
           <HyderabadMap zones={data.zones} incidents={data.incidents} teams={data.teams} height={430} />
@@ -203,6 +221,9 @@ export default function CommandCenterPage() {
                           #{inc.incident_id}
                         </span>
                         <Badge tone={tone}>{band}</Badge>
+                        {inc.reporter_type === "seeded" && (
+                          <Badge tone="moderate">Demo Data</Badge>
+                        )}
                       </div>
                       <span className="text-[14px] font-bold text-[var(--text-primary)]">
                         {Math.round(inc.priority_score)}

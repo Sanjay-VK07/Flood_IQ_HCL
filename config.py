@@ -35,8 +35,10 @@ DATABASE_PATH: str = os.getenv("DATABASE_PATH", str(PROJECT_ROOT / "floodiq.db")
 # ---------------------------------------------------------------------------
 # Weather API
 # ---------------------------------------------------------------------------
-OPEN_METEO_BASE_URL: str = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_BASE_URL: str = os.getenv("OPEN_METEO_BASE_URL", "https://api.open-meteo.com/v1/forecast")
+WEATHER_API_KEY: str = os.getenv("WEATHER_API_KEY", "")
 WEATHER_API_TIMEOUT: int = int(os.getenv("WEATHER_API_TIMEOUT", "10"))
+FORECAST_STALE_MAX_AGE_SECONDS: int = int(os.getenv("FORECAST_STALE_MAX_AGE_SECONDS", "21600"))
 
 # ---------------------------------------------------------------------------
 # Offline / Demo Mode

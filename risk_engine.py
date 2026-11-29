@@ -57,6 +57,15 @@ def _load_playbooks() -> Dict[str, Any]:
     return _playbooks
 
 
+def get_prep_checklist(risk_level: str) -> List[Dict[str, Any]]:
+    """Return preparedness actions for the given risk level."""
+    playbooks = _load_playbooks()
+    entry = playbooks.get(risk_level, {})
+    if isinstance(entry, dict):
+        return list(entry.get("actions", []))
+    return list(entry) if isinstance(entry, list) else []
+
+
 # ---------------------------------------------------------------------------
 # Normalization
 # ---------------------------------------------------------------------------

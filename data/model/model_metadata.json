@@ -1,7 +1,7 @@
 {
   "model_type": "LogisticRegression (log1p rainfall + StandardScaler; unbalanced for honest probabilities)",
   "task": "Binary flood-event likelihood (relative index)",
-  "trained_at": "2026-11-28T04:08:47.069729+00:00",
+  "trained_at": "2026-11-29T15:53:52.761407+00:00",
   "feature_columns": [
     "rainfall_24h",
     "elevation_m"
@@ -18,18 +18,26 @@
   "base_rate_positive": 0.02802,
   "excluded": "label == 'uncertain' rows are excluded from supervised training",
   "metrics": {
-    "roc_auc": 0.8966,
-    "pr_auc_average_precision": 0.7944,
+    "roc_auc": 0.891,
+    "pr_auc_average_precision": 0.7966,
     "precision_at_0.5": 1.0,
-    "recall_at_0.5": 0.7014,
-    "f1_at_0.5": 0.8245,
+    "recall_at_0.5": 0.6044,
+    "f1_at_0.5": 0.7534,
     "confusion_at_0.5": {
-      "true_positive": 404,
+      "true_positive": 55,
       "false_positive": 0,
-      "true_negative": 19981,
-      "false_negative": 172
+      "true_negative": 6986,
+      "false_negative": 36
     },
-    "evaluation": "stratified_5fold_cross_validation"
+    "evaluation": "chronological_holdout_event_grouped",
+    "split_cutoff_date": "2020-01-01",
+    "train_date_range": "1985-06-27 to 2019-12-31",
+    "test_date_range": "2020-01-01 to 2025-10-31",
+    "train_rows": 13480,
+    "train_positives": 485,
+    "test_rows": 7077,
+    "test_positives": 91,
+    "event_overlap_count": 0
   },
   "feature_importance": [
     {
@@ -46,7 +54,8 @@
   "honesty_notes": [
     "Demonstration model; not a validated operational flood forecast.",
     "Shown alongside \u2014 not instead of \u2014 the explainable risk heuristic.",
-    "Positive class is rare; the probability is presented as a relative likelihood index, and class balancing inflates absolute values.",
-    "Accuracy is intentionally not reported (meaningless under ~1.4% base rate)."
+    "Negative controls (label 0) are restricted to days with < 2.0 mm rainfall while >= 2.0 mm unrecorded days are excluded as 'uncertain'; precision/AUC reflect this dry-vs-flood separation rather than rainy non-flood discrimination.",
+    "Positive rows span 316 flood events across Hyderabad and 300km+ India records (10m\u20132759m elevation), so elevation_m does not isolate intra-Hyderabad flood susceptibility.",
+    "Accuracy is intentionally not reported (meaningless under ~2.8% base rate)."
   ]
 }

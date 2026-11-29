@@ -75,3 +75,13 @@ def test_status_reports_metrics():
     assert status["available"] is True
     assert "roc_auc" in (status.get("metrics") or {})
     assert isinstance(status.get("feature_importance"), list)
+
+
+@_skip_no_artifact
+def test_chronological_eval_metadata_and_event_isolation():
+    status = ml_engine.get_model_status()
+    metrics = status.get("metrics") or {}
+    assert metrics.get("evaluation") == "chronological_holdout_event_grouped"
+    assert metrics.get("split_cutoff_date") == "2020-01-01"
+    assert metrics.get("event_overlap_count") == 0
+    assert status.get("training_rows_used") == 20557

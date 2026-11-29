@@ -9,6 +9,8 @@ import type { Advisory, AllocationPlan, Incident, PriorityBreakdown, ResponseTea
 import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { Badge, bandFromScore, toneFromBand } from "@/components/Badge";
+import { VoiceAudioPlayer } from "@/components/VoiceAudioPlayer";
+import { formatReportLanguageLabel } from "@/lib/citizenI18n";
 
 function ControlRoomInner() {
   const searchParams = useSearchParams();
@@ -392,9 +394,28 @@ function ControlRoomInner() {
                     </div>
                   </div>
 
-                  <div className="p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[#D9E3F2] leading-relaxed">
-                    &ldquo;{detail.incident.description}&rdquo;
+                  <div className="p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[#D9E3F2] leading-relaxed space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                      <span className="uppercase font-bold text-[var(--text-muted)]">Citizen Report</span>
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--teal)] font-semibold">
+                        Language: {formatReportLanguageLabel(detail.incident.report_language)}
+                      </span>
+                    </div>
+                    {detail.incident.description ? (
+                      <div>&ldquo;{detail.incident.description}&rdquo;</div>
+                    ) : (
+                      <div className="italic text-[var(--text-muted)]">
+                        Voice-only report (no typed description)
+                      </div>
+                    )}
                   </div>
+
+                  {detail.incident.voice_audio_path && (
+                    <VoiceAudioPlayer
+                      incidentId={detail.incident.incident_id}
+                      durationSec={detail.incident.voice_duration_sec}
+                    />
+                  )}
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-[var(--text-secondary)]">
                     <div>
@@ -426,13 +447,19 @@ function ControlRoomInner() {
                     <div>
                       Triage:{" "}
                       <Badge tone={detail.incident.triage_mode === "groq" ? "low" : "blue"}>
-                        {detail.incident.triage_mode === "groq" ? "Groq AI" : "Rule-Based Fallback"}
+                        {detail.incident.triage_mode === "groq" ? "Automated" : "Rule-Based Fallback"}
                       </Badge>
                     </div>
                   </div>
 
-                  <div className="text-[11.5px] text-[var(--text-secondary)] pt-2 border-t border-[var(--border-hairline)]">
-                    <b className="text-[var(--teal)]">Triage Rationale:</b> {detail.incident.ai_rationale}
+                  <div className="text-[11.5px] text-[var(--text-secondary)] pt-2 border-t border-[var(--border-hairline)] space-y-0.5">
+                    <div>
+                      <b className="text-[var(--teal)] uppercase text-[10.5px]">INCIDENT SUMMARY:</b>{" "}
+                      {detail.incident.ai_rationale}
+                    </div>
+                    <div className="text-[10.5px] text-[var(--text-muted)]">
+                      Automated triage suggestion — officer review required.
+                    </div>
                   </div>
                 </div>
 

@@ -9,6 +9,8 @@ import type {
   Incident,
   IncidentUpdate,
   LoginResponse,
+  PreparednessActionItem,
+  PreparednessChecklist,
   PriorityBreakdown,
   PublicTrackResponse,
   ResponseTeam,
@@ -147,6 +149,9 @@ export const api = {
     people_affected: number;
     photo_data_url?: string | null;
     client_report_id?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    report_language?: string;
   }) =>
     request<{ incident: Incident; priority_breakdown: PriorityBreakdown; timeline: IncidentUpdate[] }>(
       "/api/incidents",
@@ -155,6 +160,40 @@ export const api = {
         body: JSON.stringify(payload),
       }
     ),
+
+  createVoiceIncident: async (
+    formData: FormData
+  ): Promise<{ incident: Incident; priority_breakdown: PriorityBreakdown; timeline: IncidentUpdate[] }> => {
+    const token = getStoredToken();
+    const res = await fetch(`${getApiBase()}/api/incidents/voice`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: formData,
+    });
+    if (!res.ok) {
+      let detail = `Voice upload failed (${res.status})`;
+      try {
+        const j = await res.json();
+        if (j?.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+      } catch {
+        // ignore JSON parse error
+      }
+      throw new Error(detail);
+    }
+    return res.json();
+  },
+
+  fetchIncidentVoiceBlob: async (incidentId: string): Promise<Blob> => {
+    const token = getStoredToken();
+    const res = await fetch(`${getApiBase()}/api/incidents/${encodeURIComponent(incidentId)}/voice`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      throw new Error(`Unable to load voice recording (${res.status})`);
+    }
+    return res.blob();
+  },
 
   getIncident: (id: string) =>
     request<{ incident: Incident; priority_breakdown: PriorityBreakdown; timeline: IncidentUpdate[] }>(
@@ -166,6 +205,17 @@ export const api = {
   getAllocation: () => request<AllocationPlan>("/api/allocation"),
 
   getForecast: () => request<ForecastResponse>("/api/forecast"),
+
+  getPreparednessChecklists: (zoneId?: string) =>
+    request<PreparednessChecklist[]>(
+      `/api/preparedness/checklists${zoneId ? `?zone_id=${encodeURIComponent(zoneId)}` : ""}`
+    ),
+
+  togglePreparednessAction: (actionId: string, completed: boolean) =>
+    request<PreparednessActionItem>(`/api/preparedness/actions/${encodeURIComponent(actionId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ completed }),
+    }),
 
   listAdvisories: (zoneId?: string) =>
     request<Advisory[]>(`/api/advisories${zoneId ? `?zone_id=${encodeURIComponent(zoneId)}` : ""}`),

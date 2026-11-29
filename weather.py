@@ -17,13 +17,15 @@ import logging
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 import requests
 
 from config import (
+    FORECAST_STALE_MAX_AGE_SECONDS,
     OPEN_METEO_BASE_URL,
+    WEATHER_API_KEY,
     WEATHER_API_TIMEOUT,
     OFFLINE_MODE,
 )
@@ -334,77 +336,151 @@ def clear_cache() -> None:
 # Forecast accumulations (early-warning lead time) — REAL Open-Meteo forecast
 # ---------------------------------------------------------------------------
 
-def _fetch_forecast_hourly(lat: float, lon: float) -> Optional[Dict[str, Any]]:
-    """Fetch next ~48h of hourly precipitation and return 6h/12h/24h accumulations
-    from 'now'. Returns None on any failure. Real forecast data (needs connectivity)."""
+_last_forecast_success_at: Optional[str] = None
+
+
+def reset_forecast_state() -> None:
+    """Reset forecast last-success timestamp (for tests)."""
+    global _last_forecast_success_at
+    _last_forecast_success_at = None
+
+
+def is_forecast_fresh(fetched_at: Optional[str]) -> bool:
+    """Return True if FloodIQ's fetch timestamp is within FORECAST_STALE_MAX_AGE_SECONDS."""
+    if not fetched_at:
+        return False
     try:
+        dt = datetime.fromisoformat(fetched_at)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        age_seconds = (datetime.now(timezone.utc) - dt).total_seconds()
+        return 0 <= age_seconds <= FORECAST_STALE_MAX_AGE_SECONDS
+    except ValueError:
+        return False
+
+
+def _fetch_forecast_hourly(lat: float, lon: float) -> Dict[str, Any]:
+    """Fetch next ~96h of hourly precipitation from Open-Meteo and compute:
+    - Freshness metadata from when FloodIQ fetched the payload (fetched_at)
+    - Future coverage separately from hourly.time timestamps relative to fetch time.
+    Never claims hourly or current timestamps are the provider's model update time."""
+    try:
+        params: Dict[str, Any] = {
+            "latitude": round(lat, 4),
+            "longitude": round(lon, 4),
+            "hourly": "precipitation",
+            "forecast_days": 4,
+            "timezone": "Asia/Kolkata",
+        }
+        if WEATHER_API_KEY:
+            params["apikey"] = WEATHER_API_KEY
+
         resp = requests.get(
             OPEN_METEO_BASE_URL,
-            params={
-                "latitude": round(lat, 4),
-                "longitude": round(lon, 4),
-                "current": "precipitation",
-                "hourly": "precipitation",
-                "forecast_days": 2,
-                "timezone": "Asia/Kolkata",
-            },
+            params=params,
             timeout=WEATHER_API_TIMEOUT,
         )
+        if resp.status_code in (401, 403):
+            return {"ok": False, "error": f"Invalid or unauthorized weather API key (HTTP {resp.status_code})."}
         resp.raise_for_status()
+
+        fetch_utc = datetime.now(timezone.utc)
         data = resp.json()
-        current = data.get("current") or {}
         hourly = data.get("hourly") or {}
         times = hourly.get("time") or []
         precip = hourly.get("precipitation") or []
-        cur_time = current.get("time")
-        if not (isinstance(cur_time, str) and len(times) == len(precip) and times):
-            return None
-        cur_dt = datetime.fromisoformat(cur_time)
-        future = []
+        if not (isinstance(times, list) and isinstance(precip, list) and len(times) == len(precip) and times):
+            return {"ok": False, "error": "Forecast provider returned incomplete hourly payload."}
+
+        # Coverage check: evaluate hourly forecast timestamps against FloodIQ's fetch time (IST = UTC+05:30).
+        now_ist = (fetch_utc + timedelta(hours=5, minutes=30)).replace(tzinfo=None)
+        future: List[tuple[str, float]] = []
         for t, p in zip(times, precip):
             try:
-                hdt = datetime.fromisoformat(str(t))
+                hdt = datetime.fromisoformat(str(t)).replace(tzinfo=None)
             except (TypeError, ValueError):
                 continue
-            if hdt > cur_dt and p is not None and math.isfinite(float(p)):
-                future.append(float(p))
+            if hdt > now_ist and p is not None and math.isfinite(float(p)):
+                future.append((str(t), float(p)))
+
+        if len(future) < 48:
+            return {
+                "ok": False,
+                "error": f"Insufficient future forecast coverage (only {len(future)} future hours from fetch time; 48h required).",
+            }
 
         def acc(n: int) -> Optional[float]:
-            return round(sum(future[:n]), 1) if len(future) >= n else None
+            return round(sum(p for _, p in future[:n]), 1) if len(future) >= n else None
 
         return {
+            "ok": True,
             "rainfall_6h": acc(6),
             "rainfall_12h": acc(12),
             "rainfall_24h": acc(24),
+            "rainfall_48h": acc(48),
+            "rainfall_72h": acc(72),
             "source": "live_open_meteo_forecast",
-            "issued_at": cur_time,
+            "fetched_at": fetch_utc.isoformat(),
+            "coverage_start": future[0][0],
+            "coverage_end": future[-1][0],
+            "coverage_hours": len(future),
         }
+    except requests.exceptions.Timeout:
+        logger.warning("Open-Meteo forecast timeout for (%s, %s)", lat, lon)
+        return {"ok": False, "error": "Weather provider request timed out."}
     except Exception as e:  # pragma: no cover - network dependent
-        logger.warning("Open-Meteo forecast error for (%s, %s): %s", lat, lon, e)
-        return None
+        logger.warning("Open-Meteo forecast error for (%s, %s): %s", lat, lon, type(e).__name__)
+        return {"ok": False, "error": f"Forecast provider unreachable ({type(e).__name__})."}
 
 
 def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
-    Real forecast rainfall accumulations (6h/12h/24h) per zone from Open-Meteo.
+    Real forecast rainfall accumulations (6h/12h/24h/48h and 72h when available)
+    per zone from Open-Meteo.
 
-    Honest offline behaviour: forecasting inherently needs connectivity, so in
-    OFFLINE_MODE or on network failure this returns available=False with a clear
-    reason rather than any fabricated/simulated forecast.
+    Honest offline/failure behaviour: never substitutes sample or stale data;
+    returns available=False with a clear reason and last_successful_update_at.
     """
+    global _last_forecast_success_at
+
     if OFFLINE_MODE:
-        return {"available": False, "reason": "Forecast requires connectivity (offline mode enabled).", "zones": {}}
+        return {
+            "available": False,
+            "reason": "Offline mode enabled; live forecast requires internet connectivity.",
+            "last_successful_update_at": _last_forecast_success_at,
+            "zones": {},
+        }
 
     out: Dict[str, Any] = {}
+    errors: List[str] = []
     any_ok = False
     with ThreadPoolExecutor(max_workers=min(5, max(1, len(zones)))) as pool:
         futures = {pool.submit(_fetch_forecast_hourly, z["latitude"], z["longitude"]): z for z in zones}
         for fut in as_completed(futures):
             z = futures[fut]
             res = fut.result()
-            if res:
+            if res and res.get("ok"):
                 any_ok = True
                 out[z["zone_id"]] = res
+            elif res and res.get("error"):
+                errors.append(res["error"])
+
     if not any_ok:
-        return {"available": False, "reason": "Forecast provider unreachable.", "zones": {}}
-    return {"available": True, "source": "Open-Meteo Forecast", "zones": out}
+        reason = errors[0] if errors else "Forecast provider unreachable."
+        return {
+            "available": False,
+            "reason": reason,
+            "last_successful_update_at": _last_forecast_success_at,
+            "zones": {},
+        }
+
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    _last_forecast_success_at = fetched_at
+    source_label = "Open-Meteo Forecast API (API key)" if WEATHER_API_KEY else "Open-Meteo Forecast API (no key required)"
+    return {
+        "available": True,
+        "source": source_label,
+        "fetched_at": fetched_at,
+        "last_successful_update_at": _last_forecast_success_at,
+        "zones": out,
+    }

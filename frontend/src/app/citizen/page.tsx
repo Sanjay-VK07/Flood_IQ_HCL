@@ -9,10 +9,13 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Globe,
   LayoutGrid,
+  LocateFixed,
   LogIn,
   LogOut,
   MapPin,
+  Mic,
   Minus,
   Phone,
   Plus,
@@ -20,14 +23,23 @@ import {
   Search,
   ShieldCheck,
   Siren,
+  Square,
+  Trash2,
   Waves,
   WifiOff,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { api } from "@/lib/api";
 import StatusStepper from "@/components/StatusStepper";
+import { IncidentLocationMap } from "@/components/IncidentLocationMap";
+import {
+  CITIZEN_I18N,
+  type CitizenLang,
+  formatReportLanguageLabel,
+  LANGUAGE_LABELS,
+} from "@/lib/citizenI18n";
 import {
   enqueueReport,
   flushOfflineQueue,
@@ -91,9 +103,10 @@ const HELP_TONE: Record<string, string> = {
 export default function CitizenPortalPage() {
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { rainfallMm, useSimulation: isSim } = useSimulation();
 
   const [tab, setTab] = useState<CitizenTab>("overview");
+  const [lang, setLang] = useState<CitizenLang>("en");
+  const t = CITIZEN_I18N[lang];
   const [zones, setZones] = useState<ZoneRaw[]>([]);
   const [riskZones, setRiskZones] = useState<EvaluatedZone[]>([]);
   const [myIncidents, setMyIncidents] = useState<Incident[]>([]);
@@ -104,9 +117,25 @@ export default function CitizenPortalPage() {
   const [category, setCategory] = useState("Water Rescue");
   const [reportedUrgency, setReportedUrgency] = useState<string>("High");
   const [locationText, setLocationText] = useState("");
+  const [pinLat, setPinLat] = useState<number | null>(null);
+  const [pinLng, setPinLng] = useState<number | null>(null);
+  const [geoStatus, setGeoStatus] = useState<string | null>(null);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [peopleAffected, setPeopleAffected] = useState(1);
   const [description, setDescription] = useState("");
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [voiceBlob, setVoiceBlob] = useState<Blob | null>(null);
+  const [voiceMime, setVoiceMime] = useState<string>("audio/webm");
+  const [voicePreviewUrl, setVoicePreviewUrl] = useState<string | null>(null);
+  const [voiceDurationSec, setVoiceDurationSec] = useState<number>(0);
+  const [isRecording, setIsRecording] = useState(false);
+  const [requestingMic, setRequestingMic] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const mediaRecorderRef = React.useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = React.useRef<MediaStream | null>(null);
+  const recordTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const voiceChunksRef = React.useRef<BlobPart[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [queuedNotice, setQueuedNotice] = useState<string | null>(null);
@@ -130,21 +159,27 @@ export default function CitizenPortalPage() {
   const [trackError, setTrackError] = useState<string | null>(null);
   const [trackingLoading, setTrackingLoading] = useState(false);
 
+  const [liveForecastAvailable, setLiveForecastAvailable] = useState<boolean>(true);
+  const [liveForecastReason, setLiveForecastReason] = useState<string | null>(null);
+
   const loadBaseData = useCallback(async () => {
     try {
       const [zList, riskRes] = await Promise.all([
         api.getZones(),
-        api.simulateRisk(rainfallMm, isSim),
+        api.simulateRisk(0, false),
       ]);
       setZones(zList);
       setRiskZones(riskRes.zones);
+      setLiveForecastAvailable(riskRes.forecast_available !== false);
+      setLiveForecastReason(riskRes.forecast_error || null);
       if (zList.length > 0 && !zList.some((z) => z.zone_id === zoneId)) {
         setZoneId(zList[0].zone_id);
       }
     } catch {
-      // non-fatal
+      setLiveForecastAvailable(false);
+      setLiveForecastReason("Live forecast unavailable.");
     }
-  }, [isSim, rainfallMm, zoneId]);
+  }, [zoneId]);
 
   const loadMyIncidents = useCallback(async () => {
     if (!user || (user.role !== "citizen" && user.role !== "authority")) {
@@ -237,30 +272,209 @@ export default function CitizenPortalPage() {
     reader.readAsDataURL(file);
   }
 
+  function handleUseCurrentLocation() {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGeoStatus(
+        "Browser location is unavailable on this device. Tap the map to place a pin or submit without coordinates.",
+      );
+      return;
+    }
+    setLocatingGps(true);
+    setGeoStatus(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setPinLat(Number(pos.coords.latitude.toFixed(6)));
+        setPinLng(Number(pos.coords.longitude.toFixed(6)));
+        setGeoStatus("Current location pinned. Tap or drag the pin on the map to adjust.");
+        setLocatingGps(false);
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          setGeoStatus(
+            "Location permission denied. Tap the map to place a pin, or submit with an approximate landmark.",
+          );
+        } else {
+          setGeoStatus(
+            "Unable to fetch current location. Tap the map to place a pin or submit without coordinates.",
+          );
+        }
+        setLocatingGps(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+    );
+  }
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("floodiq_citizen_lang");
+      if (saved === "en" || saved === "hi" || saved === "te") {
+        setLang(saved);
+      }
+    } catch {
+      // ignore
+    }
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+      }
+    };
+  }, []);
+
+  function handleChangeLang(next: CitizenLang) {
+    setLang(next);
+    try {
+      window.localStorage.setItem("floodiq_citizen_lang", next);
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleDiscardVoice() {
+    if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
+    setVoiceBlob(null);
+    setVoicePreviewUrl(null);
+    setVoiceDurationSec(0);
+    setVoiceError(null);
+  }
+
+  function handleStopRecording() {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+    setIsRecording(false);
+  }
+
+  async function handleStartRecording() {
+    setVoiceError(null);
+    if (
+      typeof window === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setVoiceError(t.report.voiceErrUnsupported);
+      return;
+    }
+    try {
+      setRequestingMic(true);
+      const stream = await Promise.race<MediaStream>([
+        navigator.mediaDevices.getUserMedia({ audio: true }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new DOMException("Microphone request timed out.", "NotAllowedError")), 8000),
+        ),
+      ]);
+      setRequestingMic(false);
+      mediaStreamRef.current = stream;
+      const candidateTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/ogg;codecs=opus",
+        "audio/mp4",
+      ];
+      const chosenMime =
+        candidateTypes.find((mt) =>
+          typeof MediaRecorder.isTypeSupported === "function" ? MediaRecorder.isTypeSupported(mt) : false,
+        ) || "";
+
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      voiceChunksRef.current = [];
+      const startedAt = Date.now();
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          voiceChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+          mediaStreamRef.current = null;
+        }
+        const mime = (recorder.mimeType || chosenMime || "audio/webm").split(";")[0];
+        const blob = new Blob(voiceChunksRef.current, { type: mime });
+        const elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+        if (blob.size > 5 * 1024 * 1024) {
+          setVoiceError(t.report.voiceErrTooLarge);
+          return;
+        }
+        if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
+        setVoiceBlob(blob);
+        setVoiceMime(mime);
+        setVoicePreviewUrl(URL.createObjectURL(blob));
+        setVoiceDurationSec(elapsed);
+      };
+
+      recorder.start(250);
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      recordTimerRef.current = setInterval(() => {
+        const secs = Math.floor((Date.now() - startedAt) / 1000);
+        setRecordingSeconds(secs);
+        if (secs >= 60) {
+          handleStopRecording();
+        }
+      }, 250);
+    } catch (err) {
+      setRequestingMic(false);
+      const name = err instanceof DOMException ? err.name : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setVoiceError(t.report.voiceErrDenied);
+      } else {
+        setVoiceError(t.report.voiceErrGeneric);
+      }
+      setIsRecording(false);
+    }
+  }
+
   async function handleSubmitReport(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError(null);
     setQueuedNotice(null);
+    if (!locationText.trim()) {
+      setSubmitError(t.report.landmarkRequiredErr);
+      return;
+    }
+    if (!description.trim() && !voiceBlob) {
+      setSubmitError(t.report.descriptionRequiredErr);
+      return;
+    }
     setSubmitting(true);
+    const clientReportId = newClientReportId();
     const payload = {
       zone_id: zoneId,
       reported_category: category,
       reported_urgency: reportedUrgency,
       location_text: locationText,
+      latitude: pinLat,
+      longitude: pinLng,
       people_affected: peopleAffected,
       description,
       photo_data_url: photoDataUrl,
-      client_report_id: newClientReportId(),
+      client_report_id: clientReportId,
+      report_language: lang,
     };
 
     const queueOffline = () => {
+      if (voiceBlob) {
+        setSubmitError(t.report.offlineQueuedNotice);
+        return;
+      }
       enqueueReport({ ...payload, queued_at: new Date().toISOString() });
       setQueuedCount(queueCount());
-      setQueuedNotice(
-        "No connection — your report is saved on this device and will be transmitted automatically when you're back online.",
-      );
+      setQueuedNotice(t.report.offlineQueuedNotice);
       setDescription("");
       setLocationText("");
+      setPinLat(null);
+      setPinLng(null);
+      setGeoStatus(null);
       setPhotoDataUrl(null);
       setPeopleAffected(1);
       setReportedUrgency("High");
@@ -274,13 +488,36 @@ export default function CitizenPortalPage() {
     }
 
     try {
-      const res = await api.createIncident(payload);
+      let res;
+      if (voiceBlob) {
+        const fd = new FormData();
+        fd.append("zone_id", zoneId);
+        fd.append("location_text", locationText);
+        fd.append("reported_category", category);
+        fd.append("reported_urgency", reportedUrgency);
+        fd.append("people_affected", String(peopleAffected));
+        fd.append("description", description);
+        fd.append("report_language", lang);
+        fd.append("client_report_id", clientReportId);
+        if (pinLat != null) fd.append("latitude", String(pinLat));
+        if (pinLng != null) fd.append("longitude", String(pinLng));
+        if (voiceDurationSec > 0) fd.append("voice_duration_sec", String(voiceDurationSec));
+        const ext = voiceMime.includes("ogg") ? "ogg" : voiceMime.includes("mp4") ? "m4a" : "webm";
+        fd.append("audio", voiceBlob, `voice-report.${ext}`);
+        res = await api.createVoiceIncident(fd);
+      } else {
+        res = await api.createIncident(payload);
+      }
       setSubmittedReceipt({ incident: res.incident, timeline: res.timeline });
       setTrackId(res.incident.incident_id);
       setTrackCode(res.incident.tracking_code || "");
       setDescription("");
       setLocationText("");
+      setPinLat(null);
+      setPinLng(null);
+      setGeoStatus(null);
       setPhotoDataUrl(null);
+      handleDiscardVoice();
       setPeopleAffected(1);
       setReportedUrgency("High");
       await loadMyIncidents();
@@ -334,13 +571,13 @@ export default function CitizenPortalPage() {
   const topZone = riskZones[0];
 
   const NAV_TABS = [
-    { id: "overview" as const, label: "Dashboard", icon: LayoutGrid },
-    { id: "report" as const, label: "Report", icon: Siren },
-    { id: "my-incidents" as const, label: "My Reports", icon: ClipboardList },
+    { id: "overview" as const, label: t.tabs.overview, icon: LayoutGrid },
+    { id: "report" as const, label: t.tabs.report, icon: Siren },
+    { id: "my-incidents" as const, label: t.tabs.myReports, icon: ClipboardList },
     // Guest reporters have no "My Reports" page, so they track by code. Logged-in
     // citizens see the same data in My Reports, so the Tracking tab is hidden for them.
-    ...(!user ? [{ id: "track" as const, label: "Tracking", icon: Search }] : []),
-    { id: "safety" as const, label: "Safety", icon: ShieldCheck },
+    ...(!user ? [{ id: "track" as const, label: t.tabs.track, icon: Search }] : []),
+    { id: "safety" as const, label: t.tabs.safety, icon: ShieldCheck },
   ];
 
   return (
@@ -358,18 +595,37 @@ export default function CitizenPortalPage() {
                   FloodIQ
                 </span>
                 <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)] text-[10px] font-bold uppercase">
-                  Citizen Portal
+                  {t.portalTitle}
                 </span>
               </div>
               <p className="text-[11px] text-[var(--text-muted)] truncate">
                 {user
-                  ? `${user.full_name} · Account Linked`
-                  : "Guest Mode · Save tracking code after reporting"}
+                  ? `${user.full_name} · ${t.portalSubtitle}`
+                  : t.auth.guestNote}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1 px-2 py-1 rounded-[6px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
+              <Globe className="w-3.5 h-3.5 text-[var(--teal)] shrink-0" />
+              <label htmlFor="citizen-lang-select" className="sr-only">
+                {t.languageLabel}
+              </label>
+              <select
+                id="citizen-lang-select"
+                aria-label={t.languageLabel}
+                value={lang}
+                onChange={(e) => handleChangeLang(e.target.value as CitizenLang)}
+                className="bg-transparent text-[11.5px] font-bold text-[var(--text-primary)] focus:outline-none cursor-pointer"
+              >
+                {(Object.keys(LANGUAGE_LABELS) as CitizenLang[]).map((code) => (
+                  <option key={code} value={code} className="bg-[var(--bg-panel)] text-[var(--text-primary)]">
+                    {LANGUAGE_LABELS[code].native}
+                  </option>
+                ))}
+              </select>
+            </div>
             <ThemeToggle compact />
             {user ? (
               <button
@@ -381,7 +637,7 @@ export default function CitizenPortalPage() {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--teal)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Sign Out / Switch Portal</span>
+                <span className="hidden sm:inline">{t.auth.logout}</span>
               </button>
             ) : (
               <Link
@@ -389,7 +645,7 @@ export default function CitizenPortalPage() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[var(--teal)] text-[var(--teal-fg)] text-[11.5px] font-bold"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>Sign In</span>
+                <span>{t.auth.signIn}</span>
               </Link>
             )}
           </div>
@@ -402,10 +658,14 @@ export default function CitizenPortalPage() {
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-[#DC2626] dark:bg-[#FF5364] shrink-0" />
             <span className="truncate">
-              FLOOD RISK ADVISORY: {highRiskCount} OF {riskZones.length || 5} HYDERABAD ZONES AT HIGH/CRITICAL RISK
+              {liveForecastAvailable
+                ? `FLOOD RISK ADVISORY: ${highRiskCount} OF ${riskZones.length || 5} HYDERABAD ZONES AT HIGH/CRITICAL RISK`
+                : `LIVE FORECAST UNAVAILABLE: ${liveForecastReason || "Provider unreachable"}`}
             </span>
           </div>
-          <span className="shrink-0 font-mono">{rainfallMm} mm</span>
+          <span className="shrink-0 font-mono">
+            {liveForecastAvailable && topZone ? `${topZone.rainfall_mm} mm` : "—"}
+          </span>
         </div>
 
         {advisories.length > 0 && (
@@ -465,7 +725,7 @@ export default function CitizenPortalPage() {
               <div className="rounded-[12px] p-5 bg-[#DC2626] text-white space-y-3 shadow-sm">
                 <div className="flex items-center justify-between text-[10.5px] font-bold uppercase tracking-[0.06em]">
                   <span className="px-2 py-0.5 rounded bg-white/15">Zone Risk Advisory</span>
-                  <span>{isSim ? "Scenario Input" : "Open-Meteo"}</span>
+                  <span>{liveForecastAvailable ? "Open-Meteo Live Forecast" : "Forecast Unavailable"}</span>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -473,12 +733,14 @@ export default function CitizenPortalPage() {
                     <h1 className="text-[18px] font-bold leading-snug">
                       {topZone
                         ? `${topZone.zone_name}: ${topZone.risk_level} Flood Risk`
-                        : "Hyderabad Urban Flood Monitoring"}
+                        : liveForecastAvailable
+                        ? "Hyderabad Urban Flood Monitoring"
+                        : "Live forecast unavailable"}
                     </h1>
                     <p className="text-[12.5px] text-white/90 mt-1">
                       {topZone
-                        ? `Current explainable risk index is ${topZone.risk_score}/100 under ${topZone.rainfall_mm} mm rainfall.`
-                        : "Monitor local flood risk and submit emergency reports directly to Municipal Authority."}
+                        ? `Estimated risk index is ${topZone.risk_score}/100 under ${topZone.rainfall_mm} mm 24h forecast rainfall.`
+                        : liveForecastReason || "Monitor local flood risk and submit emergency reports directly to Municipal Authority."}
                     </p>
                   </div>
                 </div>
@@ -490,8 +752,10 @@ export default function CitizenPortalPage() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-white/80 font-bold">Rainfall Feed</div>
-                    <div className="font-bold text-[15px]">{rainfallMm} mm</div>
+                    <div className="text-[10px] uppercase text-white/80 font-bold">24h Forecast</div>
+                    <div className="font-bold text-[15px]">
+                      {liveForecastAvailable && topZone ? `${topZone.rainfall_mm} mm` : "Unavailable"}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -625,10 +889,10 @@ export default function CitizenPortalPage() {
                 </span>
               </div>
               <h2 className="text-[20px] font-bold text-[var(--text-primary)] pt-1">
-                Report Flood Hazard or Request Rescue
+                {t.report.heading}
               </h2>
               <p className="text-[12.5px] text-[var(--text-secondary)]">
-                Your report is stored immediately and AI-assisted triage prioritizes municipal review.
+                {t.report.subheading}
               </p>
             </div>
 
@@ -636,37 +900,43 @@ export default function CitizenPortalPage() {
               <div className="p-4 rounded-[10px] bg-[#ECFDF5] dark:bg-[#37C98A]/10 border border-[#6EE7B7] dark:border-[#37C98A]/40 space-y-2.5">
                 <div className="flex items-center gap-2 text-[#065F46] dark:text-[#37C98A] font-bold text-[14px]">
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Report Received &amp; Sent to Municipality</span>
+                  <span>{t.report.receiptTitle}</span>
                 </div>
                 <div className={`p-2.5 rounded-[8px] border text-[12.5px] font-semibold ${HELP_TONE[helpStatus(submittedReceipt.incident.status).tone]}`}>
                   {helpStatus(submittedReceipt.incident.status).label}
                 </div>
                 <p className="text-[12px] text-[var(--text-secondary)]">
-                  AI-assisted triage ran after submission (<strong>{submittedReceipt.incident.ai_category}</strong>,{" "}
-                  <strong>{submittedReceipt.incident.ai_urgency}</strong> urgency) to help authorities prioritize review.
-                  {user
-                    ? " Follow live progress any time under My Reports."
-                    : " Save the tracking code below — it's how you check status as a guest."}
+                  {t.report.receiptSubtitle}
                 </p>
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--text-primary)] font-semibold">
+                    {t.report.receiptLanguage}: {formatReportLanguageLabel(submittedReceipt.incident.report_language)}
+                  </span>
+                  {submittedReceipt.incident.voice_audio_path && (
+                    <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--teal)]/40 text-[var(--teal)] font-semibold">
+                      {t.report.receiptVoiceAttached}
+                    </span>
+                  )}
+                </div>
                 {user ? (
                   <button
                     type="button"
                     onClick={() => setTab("my-incidents")}
                     className="text-[12.5px] font-bold text-[var(--teal)] underline cursor-pointer"
                   >
-                    Open My Reports →
+                    {t.tabs.myReports} →
                   </button>
                 ) : (
                   <>
                     <div className="grid grid-cols-2 gap-2.5 text-[12px]">
                       <div className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
-                        <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">Incident ID</div>
+                        <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">{t.report.receiptIncidentId}</div>
                         <div className="font-mono font-bold text-[var(--text-primary)]">
                           {submittedReceipt.incident.incident_id}
                         </div>
                       </div>
                       <div className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
-                        <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">Tracking Code</div>
+                        <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">{t.report.receiptTrackingCode}</div>
                         <div className="font-mono font-bold text-[var(--teal)]">
                           {submittedReceipt.incident.tracking_code}
                         </div>
@@ -677,7 +947,7 @@ export default function CitizenPortalPage() {
                       onClick={() => setTab("track")}
                       className="text-[12.5px] font-bold text-[var(--teal)] underline cursor-pointer"
                     >
-                      View Status &amp; Timeline →
+                      {t.report.receiptTrackNow} →
                     </button>
                   </>
                 )}
@@ -721,7 +991,7 @@ export default function CitizenPortalPage() {
                     htmlFor="citizen-zone"
                     className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1"
                   >
-                    Assessment Zone
+                    {t.report.zoneLabel}
                   </label>
                   <select
                     id="citizen-zone"
@@ -742,7 +1012,7 @@ export default function CitizenPortalPage() {
                     htmlFor="citizen-landmark"
                     className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1"
                   >
-                    Landmark / Street Address
+                    {t.report.landmarkLabel}
                   </label>
                   <input
                     id="citizen-landmark"
@@ -750,20 +1020,88 @@ export default function CitizenPortalPage() {
                     required
                     value={locationText}
                     onChange={(e) => setLocationText(e.target.value)}
-                    placeholder="e.g., Chaderghat Low Bridge Lane 4"
+                    placeholder={t.report.landmarkPlaceholder}
                     className="w-full px-3 py-2.5 rounded-[8px] bg-[var(--bg-input)] border border-[var(--border-active)] text-[13.5px] text-[var(--text-primary)]"
                   />
                 </div>
               </div>
 
+              {/* Optional Map Pin & Current Location */}
+              {(() => {
+                const selectedZone = zones.find((z) => z.zone_id === zoneId);
+                const hasPin = pinLat !== null && pinLng !== null;
+                return (
+                  <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-[var(--text-secondary)]">
+                          {t.report.pinHeading}
+                        </div>
+                        <p className="text-[12px] text-[var(--text-muted)]">
+                          {hasPin
+                            ? `${t.report.pinSelectedPrefix}: ${pinLat!.toFixed(5)}, ${pinLng!.toFixed(5)}`
+                            : t.report.pinEmptyHint}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleUseCurrentLocation}
+                          disabled={locatingGps}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border border-[var(--border-active)] bg-[var(--bg-panel)] hover:bg-[var(--bg-card-hover)] text-[11.5px] font-bold text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
+                        >
+                          <LocateFixed className="w-3.5 h-3.5 text-[var(--teal)]" />
+                          {locatingGps ? t.report.locating : t.report.useCurrentLocation}
+                        </button>
+                        {hasPin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPinLat(null);
+                              setPinLng(null);
+                              setGeoStatus(null);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:bg-[var(--bg-card-hover)] text-[11.5px] font-semibold text-[var(--text-secondary)] cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            {t.report.clearPin}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {geoStatus && (
+                      <div className="text-[11.5px] text-[var(--text-secondary)] bg-[var(--bg-panel)] border border-[var(--border-hairline)] rounded-[6px] px-2.5 py-1.5">
+                        {geoStatus}
+                      </div>
+                    )}
+
+                    <IncidentLocationMap
+                      editable
+                      latitude={pinLat}
+                      longitude={pinLng}
+                      fallbackLat={selectedZone?.latitude ?? 17.385}
+                      fallbackLon={selectedZone?.longitude ?? 78.4867}
+                      label={locationText || selectedZone?.zone_name || "Incident pin"}
+                      height={210}
+                      onSelect={(lat, lon) => {
+                        setPinLat(lat);
+                        setPinLng(lon);
+                        setGeoStatus(null);
+                      }}
+                    />
+                  </div>
+                );
+              })()}
+
               {/* 1. Emergency Type Selector Cards */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-bold text-[var(--text-primary)]">
-                    1. Select Emergency Type
+                    {t.report.step1Category}
                   </span>
                   <span className="text-[10.5px] font-bold uppercase text-[var(--teal)]">
-                    Select One
+                    {t.report.selectOne}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -782,7 +1120,7 @@ export default function CitizenPortalPage() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[13px] font-bold text-[var(--text-primary)]">
-                            {c.label}
+                            {t.report.categories[c.id] || c.label}
                           </span>
                           <span
                             className={`w-4 h-4 rounded-full border flex items-center justify-center text-[10px] ${
@@ -805,7 +1143,7 @@ export default function CitizenPortalPage() {
               <div className="p-3.5 rounded-[10px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-between gap-3">
                 <div>
                   <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                    People at Location
+                    {t.report.step3People}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
                     Helps municipal dispatch allocate rescue capacity
@@ -838,9 +1176,9 @@ export default function CitizenPortalPage() {
               <div className="p-3.5 rounded-[10px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                    How urgent is this?
+                    {t.report.step2Urgency}
                   </div>
-                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--teal)]">Select one</span>
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--teal)]">{t.report.selectOne}</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {([
@@ -864,7 +1202,7 @@ export default function CitizenPortalPage() {
                       >
                         <span className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--text-primary)]">
                           <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: u.color }} />
-                          {u.key}
+                          {t.report.urgencies[u.key] || u.key}
                         </span>
                         <span className="block text-[10.5px] text-[var(--text-muted)] mt-0.5">{u.hint}</span>
                       </button>
@@ -887,21 +1225,94 @@ export default function CitizenPortalPage() {
                 </p>
               </div>
 
+              {/* Voice Message Recorder (Optional) */}
+              <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase text-[var(--text-secondary)]">
+                      {t.report.step4Voice}
+                    </div>
+                    <p className="text-[11.5px] text-[var(--text-muted)] mt-0.5">
+                      {t.report.voicePrivacyNote}
+                    </p>
+                  </div>
+                  <span className="text-[10.5px] font-semibold text-[var(--text-muted)]">
+                    {t.report.voiceMaxNote}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isRecording && !voiceBlob && (
+                    <button
+                      type="button"
+                      disabled={requestingMic}
+                      onClick={() => void handleStartRecording()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] text-[12px] font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      <Mic className="w-4 h-4" />
+                      {requestingMic ? "..." : t.report.voiceStart}
+                    </button>
+                  )}
+
+                  {isRecording && (
+                    <button
+                      type="button"
+                      onClick={handleStopRecording}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[12px] font-bold cursor-pointer"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      {t.report.voiceStop} ({recordingSeconds}s / 60s)
+                    </button>
+                  )}
+
+                  {voiceBlob && (
+                    <button
+                      type="button"
+                      onClick={handleDiscardVoice}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border border-[var(--border-active)] bg-[var(--bg-panel)] hover:bg-[var(--bg-card-hover)] text-[11.5px] font-bold text-[var(--critical)] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {t.report.voiceDiscard}
+                    </button>
+                  )}
+                </div>
+
+                {voiceError && (
+                  <div className="p-2.5 rounded-[6px] bg-[#FEF2F2] dark:bg-[#FF5364]/15 border border-[#FCA5A5] dark:border-[#FF5364]/45 text-[12px] text-[#991B1B] dark:text-[#FF8E99]">
+                    {voiceError}
+                  </div>
+                )}
+
+                {voicePreviewUrl && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="text-[11.5px] font-semibold text-[#065F46] dark:text-[#37C98A]">
+                      {t.report.voiceReady} ({voiceDurationSec}s)
+                    </div>
+                    <audio controls src={voicePreviewUrl} className="w-full h-9" />
+                  </div>
+                )}
+              </div>
+
               {/* Situation Details */}
               <div>
-                <label
-                  htmlFor="citizen-desc"
-                  className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1"
-                >
-                  Situation Details
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label
+                    htmlFor="citizen-desc"
+                    className="block text-[11px] font-bold uppercase text-[var(--text-secondary)]"
+                  >
+                    {t.report.step5Description}
+                  </label>
+                  <span className="text-[10.5px] text-[var(--text-muted)]">
+                    {t.report.descriptionOptionalHint}
+                  </span>
+                </div>
                 <textarea
                   id="citizen-desc"
-                  required
+                  required={!voiceBlob}
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Describe water depth, stranded persons, elderly/medical needs, or immediate hazards..."
+                  placeholder={t.report.descriptionPlaceholder}
                   className="w-full px-3 py-2.5 rounded-[8px] bg-[var(--bg-input)] border border-[var(--border-active)] text-[13.5px] text-[var(--text-primary)]"
                 />
               </div>
@@ -909,11 +1320,11 @@ export default function CitizenPortalPage() {
               {/* Optional Photo Evidence */}
               <div>
                 <span className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">
-                  Visual Evidence (Optional, Max 450 KB)
+                  {t.report.step6Photo}
                 </span>
                 <label className="flex items-center gap-2 px-3 py-2.5 rounded-[8px] bg-[var(--bg-elevated)] border border-dashed border-[var(--border-active)] cursor-pointer text-[12.5px] text-[var(--text-secondary)] hover:border-[var(--teal)]">
                   <Camera className="w-4 h-4 text-[var(--teal)]" />
-                  <span>{photoDataUrl ? "Photo attached (click to replace)" : "Upload photo"}</span>
+                  <span>{photoDataUrl ? "Photo attached (click to replace)" : t.report.photoChoose}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -933,10 +1344,10 @@ export default function CitizenPortalPage() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || isRecording}
                 className="w-full py-3 rounded-[8px] bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[13.5px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 cursor-pointer"
               >
-                {submitting ? "Transmitting Report..." : "Transmit Emergency Report"}
+                {submitting ? t.report.submittingBtn : t.report.submitBtn}
               </button>
             </form>
           </div>
@@ -1029,7 +1440,21 @@ export default function CitizenPortalPage() {
                         </span>
                       </div>
 
-                      <p className="text-[13px] text-[var(--text-primary)]">{inc.description}</p>
+                      <p className="text-[13px] text-[var(--text-primary)]">
+                        {inc.description || (
+                          <span className="italic text-[var(--text-muted)]">{t.myReports.noTypedDesc}</span>
+                        )}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--text-secondary)] font-semibold">
+                          {formatReportLanguageLabel(inc.report_language)}
+                        </span>
+                        {inc.voice_audio_path && (
+                          <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--teal)]/40 text-[var(--teal)] font-semibold">
+                            {t.myReports.voiceAttached}
+                          </span>
+                        )}
+                      </div>
 
                       <div className={`p-2.5 rounded-[8px] border space-y-2 ${HELP_TONE[helpStatus(inc.status).tone]}`}>
                         <div className="text-[12.5px] font-semibold">{helpStatus(inc.status).label}</div>
@@ -1086,10 +1511,10 @@ export default function CitizenPortalPage() {
           >
             <div>
               <h2 className="text-[16px] font-bold text-[var(--text-primary)]">
-                Track Incident by Code
+                {t.track.heading}
               </h2>
               <p className="text-[12.5px] text-[var(--text-secondary)] mt-0.5">
-                Enter your Incident ID and Tracking Code (`TRK-...`) to view live status updates.
+                {t.track.subheading}
               </p>
             </div>
 
@@ -1099,7 +1524,7 @@ export default function CitizenPortalPage() {
                 required
                 value={trackId}
                 onChange={(e) => setTrackId(e.target.value)}
-                placeholder="Incident ID (e.g. FIQ-...)"
+                placeholder={`${t.track.incidentIdLabel} (FIQ-...)`}
                 className="px-3 py-2.5 rounded-[8px] bg-[var(--bg-input)] border border-[var(--border-active)] text-[13px] text-[var(--text-primary)]"
               />
               <input
@@ -1107,7 +1532,7 @@ export default function CitizenPortalPage() {
                 required
                 value={trackCode}
                 onChange={(e) => setTrackCode(e.target.value)}
-                placeholder="Tracking Code (TRK-...)"
+                placeholder={`${t.track.trackingCodeLabel} (TRK-...)`}
                 className="px-3 py-2.5 rounded-[8px] bg-[var(--bg-input)] border border-[var(--border-active)] text-[13px] text-[var(--text-primary)]"
               />
               <button
@@ -1115,7 +1540,7 @@ export default function CitizenPortalPage() {
                 disabled={trackingLoading}
                 className="py-2.5 px-4 rounded-[8px] bg-[var(--teal)] text-[var(--teal-fg)] text-[13px] font-bold cursor-pointer"
               >
-                {trackingLoading ? "Checking..." : "Track Status"}
+                {trackingLoading ? t.track.searching : t.track.trackBtn}
               </button>
             </form>
 

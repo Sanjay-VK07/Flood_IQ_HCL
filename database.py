@@ -110,7 +110,14 @@ CREATE TABLE IF NOT EXISTS incidents (
 
     -- Timestamps
     created_at          TEXT NOT NULL,
-    updated_at          TEXT NOT NULL
+    updated_at          TEXT NOT NULL,
+    latitude            REAL DEFAULT NULL,
+    longitude           REAL DEFAULT NULL,
+    report_language     TEXT NOT NULL DEFAULT 'en' CHECK(report_language IN ('en', 'hi', 'te')),
+    voice_audio_path    TEXT DEFAULT NULL,
+    voice_audio_mime    TEXT DEFAULT NULL,
+    voice_duration_sec  REAL DEFAULT NULL,
+    voice_size_bytes    INTEGER DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -143,6 +150,33 @@ CREATE TABLE IF NOT EXISTS advisories (
     active        INTEGER NOT NULL DEFAULT 1,
     created_by    TEXT DEFAULT NULL,
     created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS zone_risk_state (
+    zone_id         TEXT PRIMARY KEY REFERENCES zones(zone_id),
+    last_risk_level TEXT NOT NULL CHECK(last_risk_level IN ('Low', 'Moderate', 'High', 'Critical')),
+    updated_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS preparedness_checklists (
+    checklist_id    TEXT PRIMARY KEY,
+    zone_id         TEXT NOT NULL REFERENCES zones(zone_id),
+    triggered_from  TEXT NOT NULL,
+    triggered_to    TEXT NOT NULL CHECK(triggered_to IN ('Low', 'Moderate', 'High', 'Critical')),
+    trigger_source  TEXT NOT NULL,
+    rainfall_mm     REAL NOT NULL DEFAULT 0,
+    created_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS preparedness_actions (
+    action_id       TEXT PRIMARY KEY,
+    checklist_id    TEXT NOT NULL REFERENCES preparedness_checklists(checklist_id),
+    zone_id         TEXT NOT NULL REFERENCES zones(zone_id),
+    action_text     TEXT NOT NULL,
+    reason          TEXT NOT NULL DEFAULT '',
+    completed       INTEGER NOT NULL DEFAULT 0,
+    completed_by    TEXT DEFAULT NULL,
+    completed_at    TEXT DEFAULT NULL
 );
 """
 
@@ -180,6 +214,22 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             )
         if "client_report_id" not in cols:
             conn.execute("ALTER TABLE incidents ADD COLUMN client_report_id TEXT DEFAULT NULL")
+        if "latitude" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN latitude REAL DEFAULT NULL")
+        if "longitude" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN longitude REAL DEFAULT NULL")
+        if "report_language" not in cols:
+            conn.execute(
+                "ALTER TABLE incidents ADD COLUMN report_language TEXT NOT NULL DEFAULT 'en'"
+            )
+        if "voice_audio_path" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN voice_audio_path TEXT DEFAULT NULL")
+        if "voice_audio_mime" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN voice_audio_mime TEXT DEFAULT NULL")
+        if "voice_duration_sec" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN voice_duration_sec REAL DEFAULT NULL")
+        if "voice_size_bytes" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN voice_size_bytes INTEGER DEFAULT NULL")
         return
 
     conn.execute("PRAGMA foreign_keys = OFF")
@@ -394,8 +444,10 @@ def create_incident(payload: dict, db_path: str | None = None) -> str:
                 vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
                 ai_rationale, triage_mode, priority_score, operator_priority,
                 status, assigned_team_id, created_by_user_id, reporter_type,
-                tracking_code, photo_data_url, client_report_id, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                tracking_code, photo_data_url, client_report_id, created_at, updated_at,
+                latitude, longitude, report_language, voice_audio_path, voice_audio_mime,
+                voice_duration_sec, voice_size_bytes)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 inc_id,
                 payload["zone_id"],
@@ -424,6 +476,13 @@ def create_incident(payload: dict, db_path: str | None = None) -> str:
                 payload.get("client_report_id"),
                 now,
                 now,
+                payload.get("latitude"),
+                payload.get("longitude"),
+                payload.get("report_language", "en"),
+                payload.get("voice_audio_path"),
+                payload.get("voice_audio_mime"),
+                payload.get("voice_duration_sec"),
+                payload.get("voice_size_bytes"),
             ),
         )
         # Record creation update
@@ -497,6 +556,7 @@ def update_incident_workflow(
     note: str | None = None,
     operator_priority: float | None = None,
     db_path: str | None = None,
+    allow_auto_review: bool = False,
 ) -> dict:
     """
     Advance an incident through the workflow. Returns the updated incident dict.
@@ -505,13 +565,15 @@ def update_incident_workflow(
     - Incident exists.
     - Status transition is allowed.
     - If assigning a team: team must be Available and not assigned elsewhere.
-    - Duplicate assignment is prevented via transaction.
+    - Duplicate assignment is prevented via BEGIN IMMEDIATE transaction.
 
-    On Team Assigned: marks the team as Assigned.
+    On Team Assigned: marks the team as Assigned (and atomically records
+    Triaged -> In Review first when allow_auto_review=True).
     On Resolved: releases the assigned team back to Available.
     """
     conn = _get_connection(db_path)
     try:
+        conn.execute("BEGIN IMMEDIATE")
         # Fetch current incident
         row = conn.execute(
             "SELECT * FROM incidents WHERE incident_id = ?", (incident_id,)
@@ -521,6 +583,23 @@ def update_incident_workflow(
 
         current = dict(row)
         old_status = current["status"]
+        now = _now_iso()
+
+        # Atomic auto-review when approving dispatch directly from Triaged
+        if new_status == "Team Assigned" and old_status == "Triaged" and allow_auto_review:
+            conn.execute(
+                "UPDATE incidents SET status = 'In Review', updated_at = ? WHERE incident_id = ?",
+                (now, incident_id),
+            )
+            conn.execute(
+                """INSERT INTO incident_updates
+                   (update_id, incident_id, old_status, new_status,
+                    assigned_team_id, note, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (_generate_update_id(), incident_id, "Triaged", "In Review",
+                 None, "Operator reviewed incident for dispatch.", now),
+            )
+            old_status = "In Review"
 
         # Validate transition
         allowed = STATUS_TRANSITIONS.get(old_status, [])
@@ -530,13 +609,16 @@ def update_incident_workflow(
                 f"Allowed: {allowed}"
             )
 
-        now = _now_iso()
         update_note = note or f"Status changed: {old_status} → {new_status}"
 
         # Handle team assignment
         if new_status == "Team Assigned":
             if not assigned_team_id:
                 raise ValueError("Team assignment requires assigned_team_id")
+            if current.get("assigned_team_id"):
+                raise ValueError(
+                    f"Incident {incident_id} already has assigned team '{current['assigned_team_id']}'"
+                )
 
             # Check team availability (within the same transaction)
             team = conn.execute(
@@ -856,6 +938,172 @@ def get_incident_by_tracking(incident_id: str, tracking_code: str, db_path: str 
             (incident_id.strip().upper(), tracking_code.strip().upper()),
         ).fetchone()
         return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Risk-Triggered Preparedness Checklists
+# ---------------------------------------------------------------------------
+
+_RISK_RANK = {"Low": 0, "Moderate": 1, "High": 2, "Critical": 3}
+
+
+def sync_zone_preparedness(
+    zone_risks: list[dict],
+    trigger_source: str,
+    db_path: str | None = None,
+) -> list[dict]:
+    """
+    Create a persisted preparedness checklist when a zone's risk rises into a
+    higher risk level (or starts at Moderate/High/Critical with no prior checklist
+    for that level). Avoids duplicate checklists on repeated refreshes.
+    """
+    from risk_engine import get_prep_checklist
+
+    conn = _get_connection(db_path)
+    created: list[dict] = []
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        now = _now_iso()
+        for zr in zone_risks:
+            zone_id = zr.get("zone_id")
+            new_level = zr.get("risk_level", "Low")
+            rainfall_mm = float(zr.get("rainfall_mm", 0) or 0)
+            if not zone_id or new_level not in _RISK_RANK:
+                continue
+
+            row = conn.execute(
+                "SELECT last_risk_level FROM zone_risk_state WHERE zone_id = ?",
+                (zone_id,),
+            ).fetchone()
+            old_level = row["last_risk_level"] if row else None
+            old_rank = _RISK_RANK[old_level] if old_level in _RISK_RANK else -1
+            new_rank = _RISK_RANK[new_level]
+
+            should_trigger = (
+                (old_level is not None and new_rank > old_rank)
+                or (old_level is None and new_rank >= 1)
+            )
+            if should_trigger:
+                # Prevent duplicate checklist if latest checklist for this zone already matches triggered_to
+                latest = conn.execute(
+                    """SELECT triggered_to FROM preparedness_checklists
+                       WHERE zone_id = ? ORDER BY created_at DESC LIMIT 1""",
+                    (zone_id,),
+                ).fetchone()
+                if not latest or latest["triggered_to"] != new_level:
+                    actions = get_prep_checklist(new_level)[:4]
+                    if actions:
+                        chk_id = f"CHK-{uuid.uuid4().hex[:8].upper()}"
+                        conn.execute(
+                            """INSERT INTO preparedness_checklists
+                               (checklist_id, zone_id, triggered_from, triggered_to, trigger_source, rainfall_mm, created_at)
+                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                            (chk_id, zone_id, old_level or "Baseline", new_level, trigger_source, rainfall_mm, now),
+                        )
+                        for act in actions:
+                            act_id = f"ACT-{uuid.uuid4().hex[:8].upper()}"
+                            conn.execute(
+                                """INSERT INTO preparedness_actions
+                                   (action_id, checklist_id, zone_id, action_text, reason, completed)
+                                   VALUES (?, ?, ?, ?, ?, 0)""",
+                                (act_id, chk_id, zone_id, act.get("action", ""), act.get("reason", "")),
+                            )
+                        created.append({"checklist_id": chk_id, "zone_id": zone_id, "triggered_to": new_level})
+
+            conn.execute(
+                """INSERT INTO zone_risk_state (zone_id, last_risk_level, updated_at)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(zone_id) DO UPDATE SET last_risk_level = excluded.last_risk_level, updated_at = excluded.updated_at""",
+                (zone_id, new_level, now),
+            )
+        conn.commit()
+        return created
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def list_preparedness_checklists(zone_id: str | None = None, db_path: str | None = None) -> list[dict]:
+    """Return latest risk-triggered checklist per zone with actions and 'X of Y done' progress."""
+    conn = _get_connection(db_path)
+    try:
+        params: list[Any] = []
+        where = ""
+        if zone_id:
+            where = "WHERE pc.zone_id = ?"
+            params.append(zone_id)
+        rows = conn.execute(
+            f"""SELECT pc.*, z.zone_name
+                FROM preparedness_checklists pc
+                JOIN zones z ON z.zone_id = pc.zone_id
+                {where}
+                ORDER BY pc.created_at DESC""",
+            params,
+        ).fetchall()
+        seen_zones: set[str] = set()
+        result: list[dict] = []
+        for r in rows:
+            d = dict(r)
+            if d["zone_id"] in seen_zones:
+                continue
+            seen_zones.add(d["zone_id"])
+            acts = [
+                dict(a)
+                for a in conn.execute(
+                    "SELECT * FROM preparedness_actions WHERE checklist_id = ? ORDER BY rowid ASC",
+                    (d["checklist_id"],),
+                ).fetchall()
+            ]
+            for a in acts:
+                a["completed"] = bool(a["completed"])
+            done = sum(1 for a in acts if a["completed"])
+            total = len(acts)
+            d["actions"] = acts
+            d["completed_count"] = done
+            d["total_count"] = total
+            d["progress_label"] = f"{done} of {total} done"
+            result.append(d)
+        return result
+    finally:
+        conn.close()
+
+
+def toggle_preparedness_action(
+    action_id: str,
+    completed: bool,
+    completed_by: str,
+    db_path: str | None = None,
+) -> dict:
+    """Persist completion state of a preparedness action."""
+    conn = _get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT * FROM preparedness_actions WHERE action_id = ?",
+            (action_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError(f"Preparedness action '{action_id}' not found")
+        now = _now_iso() if completed else None
+        by = completed_by if completed else None
+        conn.execute(
+            """UPDATE preparedness_actions
+               SET completed = ?, completed_by = ?, completed_at = ?
+               WHERE action_id = ?""",
+            (1 if completed else 0, by, now, action_id),
+        )
+        conn.commit()
+        updated = dict(
+            conn.execute(
+                "SELECT * FROM preparedness_actions WHERE action_id = ?",
+                (action_id,),
+            ).fetchone()
+        )
+        updated["completed"] = bool(updated["completed"])
+        return updated
     finally:
         conn.close()
 

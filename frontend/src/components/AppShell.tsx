@@ -255,78 +255,84 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className={`w-1.5 h-1.5 rounded-full ${isSim ? "bg-[var(--critical)]" : "bg-[var(--low)]"
                     }`}
                 />
-                {isSim ? "Scenario Mode" : "Weather Data"}
+                {isSim ? "Demo / What-if Mode" : "Live Open-Meteo Forecast"}
               </span>
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)]">
                 <CloudRain className="w-3.5 h-3.5 text-[var(--teal)]" />
-                {isSim ? `Scenario: ${rainfallMm} mm` : "Open-Meteo Weather Data"}
+                {isSim ? `What-if Input: ${rainfallMm} mm` : "Open-Meteo Forecast (Auto)"}
               </span>
             </div>
 
-            {/* Unified Rainfall Scenario Controls + Theme Toggle */}
+            {/* Optional Demo / What-if Controls (kept separate from normal live forecast) + Theme Toggle */}
             <div className="flex items-center gap-1.5 flex-wrap">
-              {presets.map((p) => {
-                const active = isSim && rainfallMm === p.mm;
-                return (
-                  <button
-                    key={p.mm}
-                    type="button"
-                    onClick={() => {
-                      setUseSimulation(true);
-                      setRainfallMm(p.mm);
-                      setCustomOpen(false);
-                    }}
-                    className={`h-7 px-2 rounded-[5px] text-[11px] font-semibold border transition-colors cursor-pointer ${active
-                      ? "bg-[var(--teal)] text-[var(--teal-fg)] border-[var(--teal)] font-bold"
-                      : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--teal)] hover:text-[var(--text-primary)]"
-                      }`}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
+              {isSim && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUseSimulation(false);
+                    setCustomOpen(false);
+                  }}
+                  className="h-7 px-2 rounded-[5px] text-[11px] font-bold border border-[var(--teal)] bg-[var(--teal)] text-[var(--teal-fg)] cursor-pointer"
+                >
+                  Return to Live Forecast
+                </button>
+              )}
 
-              {/* Custom Scenario Popover */}
+              {/* Demo / What-if Popover */}
               <div className="relative" ref={popoverRef}>
                 <button
                   type="button"
                   aria-expanded={customOpen}
-                  aria-label="Custom Rainfall Scenario"
+                  aria-label="Demo / What-if Scenario"
                   onClick={() => {
                     setDraftMm(rainfallMm);
                     setCustomOpen((prev) => !prev);
                   }}
-                  className={`h-7 px-2 rounded-[5px] text-[11px] font-semibold border transition-colors inline-flex items-center gap-1 cursor-pointer ${!isSim || ![5, 20, 50, 100].includes(rainfallMm)
-                    ? "bg-[var(--teal)] text-[var(--teal-fg)] border-[var(--teal)] font-bold"
+                  className={`h-7 px-2 rounded-[5px] text-[11px] font-semibold border transition-colors inline-flex items-center gap-1 cursor-pointer ${isSim
+                    ? "bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5] dark:bg-[#FF5364]/15 dark:text-[#FF8E99] dark:border-[#FF5364]/45 font-bold"
                     : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--teal)] hover:text-[var(--text-primary)]"
                     }`}
                 >
                   <SlidersHorizontal className="w-3 h-3" />
-                  <span>
-                    {!isSim
-                      ? "Weather Data"
-                      : ![5, 20, 50, 100].includes(rainfallMm)
-                        ? `Custom (${rainfallMm}mm)`
-                        : "Custom"}
-                  </span>
+                  <span>{isSim ? `Demo / What-if (${rainfallMm}mm)` : "Demo / What-if"}</span>
                 </button>
 
                 {customOpen && (
                   <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-64 p-3 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] shadow-lg z-50 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                        Rainfall Scenario Input
+                        Demo / What-if Only
                       </span>
                       <button
                         type="button"
                         onClick={() => setUseSimulation(!isSim)}
                         className={`px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase border cursor-pointer ${isSim
-                          ? "bg-[var(--teal)]/15 text-[var(--teal)] border-[var(--teal)]/40"
+                          ? "bg-[#FF5364]/15 text-[#FF8E99] border-[#FF5364]/40"
                           : "bg-[#ECFDF5] dark:bg-[#37C98A]/15 text-[#065F46] dark:text-[#37C98A] border-[#6EE7B7] dark:border-[#37C98A]/40"
                           }`}
                       >
-                        {isSim ? "Scenario" : "Weather"}
+                        {isSim ? "Demo Active" : "Live Mode"}
                       </button>
+                    </div>
+                    <p className="text-[10.5px] text-[var(--text-muted)]">
+                      Optional presentation/testing scenario. Does not replace or feed live Open-Meteo forecasts.
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      {presets.map((p) => (
+                        <button
+                          key={p.mm}
+                          type="button"
+                          onClick={() => {
+                            setDraftMm(p.mm);
+                            setUseSimulation(true);
+                            setRainfallMm(p.mm);
+                            setCustomOpen(false);
+                          }}
+                          className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--teal)] text-[10.5px] font-semibold text-[var(--text-secondary)] cursor-pointer"
+                        >
+                          {p.label}
+                        </button>
+                      ))}
                     </div>
 
                     {isSim ? (

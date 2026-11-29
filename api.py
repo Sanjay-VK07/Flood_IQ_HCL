@@ -9,10 +9,12 @@ vulnerability-first response recommendation) over a typed REST API.
 from __future__ import annotations
 
 import os
+import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
@@ -56,11 +58,14 @@ from database import (
     list_incidents,
     list_incidents_for_citizen,
     list_incidents_for_team,
+    list_preparedness_checklists,
     reset_demo_data,
+    sync_zone_preparedness,
+    toggle_preparedness_action,
     update_incident_workflow,
 )
 from response_engine import allocate_teams, calculate_priority, recommend_team, haversine_distance
-from risk_engine import calculate_risk_score, evaluate_zones, get_risk_summary, normalize_rainfall
+from risk_engine import calculate_risk_score, evaluate_zones, get_prep_checklist, get_risk_summary, normalize_rainfall
 from data_pipeline import (
     TRAINING_CSV_PATH,
     build_training_dataset,
@@ -111,7 +116,7 @@ class LoginRequest(BaseModel):
 
 class SimulateRiskRequest(BaseModel):
     rainfall_mm: float = Field(default=20.0, ge=0.0, le=300.0)
-    use_simulation: bool = True
+    use_simulation: bool = False
 
 
 class CreateIncidentRequest(BaseModel):
@@ -123,6 +128,24 @@ class CreateIncidentRequest(BaseModel):
     people_affected: int = Field(default=0, ge=0, le=1000)
     photo_data_url: Optional[str] = Field(default=None, max_length=700000)
     client_report_id: Optional[str] = Field(default=None, max_length=64)
+    latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
+    longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+    report_language: str = Field(default="en", max_length=8)
+
+
+VOICE_STORAGE_DIR = Path(__file__).resolve().parent / "data" / "voice_reports"
+ALLOWED_VOICE_MIMES: dict[str, str] = {
+    "audio/webm": ".webm",
+    "audio/ogg": ".ogg",
+    "audio/mp4": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+}
+MAX_VOICE_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_VOICE_DURATION_SEC = 65.0
+SUPPORTED_REPORT_LANGUAGES = {"en", "hi", "te"}
 
 
 class ApproveDispatchRequest(BaseModel):
@@ -148,28 +171,6 @@ class CreateAdvisoryRequest(BaseModel):
 
 def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -> dict[str, Any]:
     zones = get_zones()
-    sim_val = float(rainfall_mm) if (use_simulation and rainfall_mm is not None) else (20.0 if use_simulation else None)
-    rainfall_map = get_rainfall_for_zones(zones, simulated_rainfall_mm=sim_val)
-    evaluated = evaluate_zones(zones, rainfall_map)
-    summary = get_risk_summary(evaluated)
-
-    sources = {z["rainfall_source"] for z in evaluated}
-    if use_simulation:
-        mode = "simulation"
-        source_label = f"Simulated ({sim_val:.0f} mm)"
-    elif "live_open_meteo" in sources:
-        mode = "live_open_meteo"
-        source_label = "Live Open-Meteo API"
-    elif "cached" in sources:
-        mode = "cached"
-        source_label = "Open-Meteo (Cached)"
-    else:
-        mode = "default_fallback"
-        source_label = "Offline Default Fallback"
-
-    avg_rain = round(sum(z["rainfall_mm"] for z in evaluated) / max(len(evaluated), 1), 1)
-
-    # Enrich zones with real cached SRTM elevation & historical rainfall context when available
     ds_status = get_dataset_status()
     elev_by_zone: dict[str, Any] = {}
     if ds_status.get("available"):
@@ -178,21 +179,111 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
                 elev_by_zone = src["elevations_by_zone"]
                 break
 
+    if use_simulation:
+        sim_val = float(rainfall_mm) if rainfall_mm is not None else 20.0
+        rainfall_map = get_rainfall_for_zones(zones, simulated_rainfall_mm=sim_val)
+        evaluated = evaluate_zones(zones, rainfall_map)
+        for z in evaluated:
+            z["elevation_m"] = elev_by_zone.get(z["zone_id"])
+            z["flood_likelihood"] = predict_flood_likelihood(
+                rainfall_24h=z.get("rainfall_mm", 0.0),
+                elevation_m=z.get("elevation_m"),
+            )
+        summary = get_risk_summary(evaluated)
+        return {
+            "mode": "demo_what_if",
+            "forecast_available": False,
+            "forecast_error": None,
+            "fetched_at": None,
+            "last_successful_update_at": None,
+            "coverage_start": None,
+            "coverage_end": None,
+            "coverage_hours": None,
+            "source_label": f"Demo / What-if Scenario ({sim_val:.0f} mm)",
+            "use_simulation": True,
+            "rainfall_mm": sim_val,
+            "model_mode": "explainable_heuristic_demo_what_if",
+            "ml_signal": "parallel_logistic_regression_flood_likelihood",
+            "dataset_available": bool(ds_status.get("available")),
+            "zones": evaluated,
+            "summary": summary,
+        }
+
+    # Normal live operating mode: driven by real Open-Meteo forecasts (never silent fallback)
+    fc = get_forecast_for_zones(zones)
+    if not fc.get("available"):
+        return {
+            "mode": "live_forecast_unavailable",
+            "forecast_available": False,
+            "forecast_error": fc.get("reason", "Live forecast unavailable."),
+            "fetched_at": None,
+            "last_successful_update_at": fc.get("last_successful_update_at"),
+            "coverage_start": None,
+            "coverage_end": None,
+            "coverage_hours": None,
+            "source_label": "Live forecast unavailable",
+            "use_simulation": False,
+            "rainfall_mm": None,
+            "model_mode": "live_open_meteo_forecast_unavailable",
+            "ml_signal": "parallel_logistic_regression_flood_likelihood",
+            "dataset_available": bool(ds_status.get("available")),
+            "zones": [],
+            "summary": {"Low": 0, "Moderate": 0, "High": 0, "Critical": 0, "total_zones": len(zones)},
+        }
+
+    forecast_rainfall_map: dict[str, dict[str, Any]] = {}
+    first_cov: dict[str, Any] = {}
+    for z in zones:
+        zid = z["zone_id"]
+        zf = fc["zones"].get(zid) or {}
+        if not first_cov and zf.get("coverage_start"):
+            first_cov = zf
+        r24 = zf.get("rainfall_24h")
+        r6 = zf.get("rainfall_6h")
+        forecast_rainfall_map[zid] = {
+            "rainfall_mm": float(r24) if r24 is not None else 0.0,
+            "source": "live_open_meteo_forecast",
+            "forecast_precipitation_6h_mm": r6,
+            "forecast_window_start": zf.get("coverage_start"),
+            "forecast_window_end": zf.get("coverage_end"),
+            "forecast_source": fc.get("source"),
+        }
+
+    evaluated = evaluate_zones(zones, forecast_rainfall_map)
     for z in evaluated:
         z["elevation_m"] = elev_by_zone.get(z["zone_id"])
-        # Parallel data-driven signal: ML flood-likelihood index shown ALONGSIDE
-        # the explainable heuristic (never replacing it). Degrades gracefully.
         z["flood_likelihood"] = predict_flood_likelihood(
             rainfall_24h=z.get("rainfall_mm", 0.0),
             elevation_m=z.get("elevation_m"),
         )
 
+    sync_zone_preparedness(
+        [
+            {
+                "zone_id": z["zone_id"],
+                "risk_level": z["risk_level"],
+                "rainfall_mm": z["rainfall_mm"],
+            }
+            for z in evaluated
+        ],
+        trigger_source="live_forecast",
+    )
+    summary = get_risk_summary(evaluated)
+    avg_rain = round(sum(z["rainfall_mm"] for z in evaluated) / max(len(evaluated), 1), 1)
+
     return {
-        "mode": mode,
-        "source_label": source_label,
-        "use_simulation": use_simulation,
-        "rainfall_mm": sim_val if use_simulation else avg_rain,
-        "model_mode": "explainable_heuristic_with_real_telemetry",
+        "mode": "live_open_meteo_forecast",
+        "forecast_available": True,
+        "forecast_error": None,
+        "fetched_at": fc.get("fetched_at"),
+        "last_successful_update_at": fc.get("last_successful_update_at"),
+        "coverage_start": first_cov.get("coverage_start"),
+        "coverage_end": first_cov.get("coverage_end"),
+        "coverage_hours": first_cov.get("coverage_hours"),
+        "source_label": fc.get("source", "Open-Meteo Forecast API"),
+        "use_simulation": False,
+        "rainfall_mm": avg_rain,
+        "model_mode": "explainable_heuristic_with_live_forecast",
         "ml_signal": "parallel_logistic_regression_flood_likelihood",
         "dataset_available": bool(ds_status.get("available")),
         "zones": evaluated,
@@ -295,8 +386,8 @@ def api_me(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
 
 @app.get("/api/dashboard")
 def get_dashboard(
-    rainfall_mm: Optional[float] = Query(default=20.0, ge=0.0, le=300.0),
-    use_simulation: bool = Query(default=True),
+    rainfall_mm: Optional[float] = Query(default=None, ge=0.0, le=300.0),
+    use_simulation: bool = Query(default=False),
     _user: dict[str, Any] = Depends(require_roles("authority")),
 ) -> dict[str, Any]:
     risk_ctx = _evaluate_risk_context(rainfall_mm, use_simulation)
@@ -322,6 +413,13 @@ def get_dashboard(
             "source_label": risk_ctx["source_label"],
             "use_simulation": risk_ctx["use_simulation"],
             "rainfall_mm": risk_ctx["rainfall_mm"],
+            "forecast_available": risk_ctx.get("forecast_available"),
+            "forecast_error": risk_ctx.get("forecast_error"),
+            "fetched_at": risk_ctx.get("fetched_at"),
+            "last_successful_update_at": risk_ctx.get("last_successful_update_at"),
+            "coverage_start": risk_ctx.get("coverage_start"),
+            "coverage_end": risk_ctx.get("coverage_end"),
+            "coverage_hours": risk_ctx.get("coverage_hours"),
         },
         "risk_summary": risk_ctx["summary"],
         "zones": risk_ctx["zones"],
@@ -338,8 +436,8 @@ def api_get_zones() -> list[dict[str, Any]]:
 
 @app.get("/api/risk")
 def api_get_risk(
-    rainfall_mm: Optional[float] = Query(default=20.0, ge=0.0, le=300.0),
-    use_simulation: bool = Query(default=True),
+    rainfall_mm: Optional[float] = Query(default=None, ge=0.0, le=300.0),
+    use_simulation: bool = Query(default=False),
 ) -> dict[str, Any]:
     return _evaluate_risk_context(rainfall_mm, use_simulation)
 
@@ -353,13 +451,18 @@ def api_simulate_risk(payload: SimulateRiskRequest) -> dict[str, Any]:
 def api_forecast(
     _user: dict[str, Any] = Depends(require_roles("authority")),
 ) -> dict[str, Any]:
-    """Early-warning projection: run the risk heuristic + ML on REAL Open-Meteo
-    FORECAST rainfall accumulations (6h/12h/24h) per zone. Needs connectivity;
-    returns available=False offline rather than a fabricated forecast."""
+    """Predictive Flood Intelligence: run the risk heuristic + ML on REAL Open-Meteo
+    FORECAST rainfall accumulations (6h/12h/24h/48h and 72h when available) per zone.
+    Returns available=False offline or on provider failure rather than sample data."""
     zones = get_zones()
     fc = get_forecast_for_zones(zones)
     if not fc.get("available"):
-        return {"available": False, "reason": fc.get("reason", "Forecast unavailable."), "zones": []}
+        return {
+            "available": False,
+            "reason": fc.get("reason", "Live forecast unavailable."),
+            "last_successful_update_at": fc.get("last_successful_update_at"),
+            "zones": [],
+        }
 
     # Per-zone elevation for the ML signal (from the historical archive cache).
     ds_status = get_dataset_status()
@@ -370,7 +473,13 @@ def api_forecast(
                 elev_by_zone = src["elevations_by_zone"]
                 break
 
-    horizons = [("6h", "rainfall_6h"), ("12h", "rainfall_12h"), ("24h", "rainfall_24h")]
+    horizons = [
+        ("6h", "rainfall_6h"),
+        ("12h", "rainfall_12h"),
+        ("24h", "rainfall_24h"),
+        ("48h", "rainfall_48h"),
+        ("72h", "rainfall_72h"),
+    ]
     out_zones = []
     for z in zones:
         zf = fc["zones"].get(z["zone_id"])
@@ -378,6 +487,7 @@ def api_forecast(
             continue
         elev = elev_by_zone.get(z["zone_id"])
         projections = []
+        peak_proj: Optional[dict[str, Any]] = None
         for label, key in horizons:
             rain = zf.get(key)
             if rain is None:
@@ -388,26 +498,85 @@ def api_forecast(
                 low_lying_score=z.get("low_lying_score", 0),
             )
             likelihood = predict_flood_likelihood(rainfall_24h=rain, elevation_m=elev)
-            projections.append({
+            proj = {
                 "horizon": label,
                 "rainfall_mm": rain,
                 "risk_score": risk["risk_score"],
                 "risk_level": risk["risk_level"],
+                "reasons": risk["reasons"],
                 "flood_likelihood": likelihood,
-            })
+            }
+            projections.append(proj)
+            if peak_proj is None or risk["risk_score"] > peak_proj["risk_score"]:
+                peak_proj = proj
+
+        peak_level = peak_proj["risk_level"] if peak_proj else "Low"
+        peak_horizon = peak_proj["horizon"] if peak_proj else None
+        prep_actions = get_prep_checklist(peak_level)
         out_zones.append({
             "zone_id": z["zone_id"],
             "zone_name": z["zone_name"],
-            "issued_at": zf.get("issued_at"),
+            "fetched_at": zf.get("fetched_at"),
+            "coverage_start": zf.get("coverage_start"),
+            "coverage_end": zf.get("coverage_end"),
+            "coverage_hours": zf.get("coverage_hours"),
+            "peak_risk_level": peak_level,
+            "peak_horizon": peak_horizon,
+            "prep_actions": prep_actions,
             "projections": projections,
         })
 
+    sync_zone_preparedness(
+        [
+            {
+                "zone_id": oz["zone_id"],
+                "risk_level": oz["peak_risk_level"],
+                "rainfall_mm": (oz["projections"][-1]["rainfall_mm"] if oz["projections"] else 0.0),
+            }
+            for oz in out_zones
+        ],
+        trigger_source="forecast",
+    )
+
     return {
         "available": True,
-        "source": fc.get("source", "Open-Meteo Forecast"),
-        "data_note": "Projected from real Open-Meteo forecast rainfall; risk/likelihood are model estimates, not a validated hydrological forecast.",
+        "source": fc.get("source", "Open-Meteo Forecast API"),
+        "fetched_at": fc.get("fetched_at"),
+        "last_successful_update_at": fc.get("last_successful_update_at"),
+        "data_note": (
+            "Estimates derived from live Open-Meteo rainfall forecasts combined with zone drainage/terrain "
+            "heuristics and ML likelihood. Not exact flood depth, precise timing, or confirmed impact."
+        ),
         "zones": out_zones,
     }
+
+
+class TogglePrepActionRequest(BaseModel):
+    completed: bool
+
+
+@app.get("/api/preparedness/checklists")
+def api_list_preparedness_checklists(
+    zone_id: Optional[str] = Query(default=None),
+    _user: dict[str, Any] = Depends(require_roles("authority")),
+) -> list[dict[str, Any]]:
+    return list_preparedness_checklists(zone_id=zone_id)
+
+
+@app.patch("/api/preparedness/actions/{action_id}")
+def api_toggle_preparedness_action(
+    action_id: str,
+    payload: TogglePrepActionRequest,
+    user: dict[str, Any] = Depends(require_roles("authority")),
+) -> dict[str, Any]:
+    try:
+        return toggle_preparedness_action(
+            action_id=action_id,
+            completed=payload.completed,
+            completed_by=user.get("full_name") or user.get("email") or "Authority Officer",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @app.get("/api/incidents")
@@ -492,9 +661,17 @@ def api_team_incidents(
     if not team_id:
         raise HTTPException(status_code=403, detail="User is not linked to a response team.")
     teams = {t["team_id"]: t for t in get_response_teams()}
+    zones_by_id = {z["zone_id"]: z for z in get_zones()}
+    incs = list_incidents_for_team(team_id)
+    for inc in incs:
+        z = zones_by_id.get(inc.get("zone_id", ""))
+        if z:
+            inc["zone_name"] = z["zone_name"]
+            inc["zone_latitude"] = z["latitude"]
+            inc["zone_longitude"] = z["longitude"]
     return {
         "team": teams.get(team_id),
-        "incidents": list_incidents_for_team(team_id),
+        "incidents": incs,
     }
 
 
@@ -526,6 +703,111 @@ def api_public_track_incident(
     }
 
 
+def _normalize_report_language(lang: Optional[str]) -> str:
+    cleaned = (lang or "en").strip().lower()
+    return cleaned if cleaned in SUPPORTED_REPORT_LANGUAGES else "en"
+
+
+def _validate_photo_data_url(photo_data_url: Optional[str]) -> None:
+    if photo_data_url is None:
+        return
+    allowed_prefixes = (
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/jpg;base64,",
+        "data:image/webp;base64,",
+        "data:image/gif;base64,",
+    )
+    if not photo_data_url.startswith(allowed_prefixes):
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded photo must be a base64 PNG, JPEG, WEBP, or GIF image data URL.",
+        )
+
+
+def _create_triaged_incident(
+    *,
+    zone_id: str,
+    description: str,
+    location_text: str,
+    reported_category: str,
+    reported_urgency: Optional[str],
+    people_affected: int,
+    photo_data_url: Optional[str],
+    client_report_id: Optional[str],
+    latitude: Optional[float],
+    longitude: Optional[float],
+    report_language: str,
+    user: Optional[dict[str, Any]],
+    voice_audio_path: Optional[str] = None,
+    voice_audio_mime: Optional[str] = None,
+    voice_duration_sec: Optional[float] = None,
+    voice_size_bytes: Optional[int] = None,
+) -> dict[str, Any]:
+    zones = get_zones()
+    zone_map = {z["zone_id"]: z for z in zones}
+    if zone_id not in zone_map:
+        raise HTTPException(status_code=400, detail=f"Unknown zone_id '{zone_id}'")
+
+    _validate_photo_data_url(photo_data_url)
+
+    cat = reported_category if reported_category in INCIDENT_CATEGORIES else "Other"
+    urgency_levels = {"Critical", "High", "Medium", "Low"}
+    rep_urgency = reported_urgency if reported_urgency in urgency_levels else None
+    zone_name = zone_map[zone_id]["zone_name"]
+    clean_desc = description.strip()
+    triage_input = (
+        clean_desc
+        if clean_desc
+        else f"Voice message emergency report ({cat}) in {zone_name}. Audio attached for officer review."
+    )
+    triage_res = triage_incident(
+        description=triage_input,
+        zone_name=zone_name,
+        location_text=location_text.strip(),
+        people_affected=people_affected,
+    )
+    priority_res = calculate_priority(triage_res)
+
+    inc_payload = {
+        "zone_id": zone_id,
+        "description": clean_desc,
+        "location_text": location_text.strip(),
+        "reported_category": cat,
+        "reported_urgency": rep_urgency,
+        "people_affected": triage_res["people_affected"],
+        "ai_category": triage_res["ai_category"],
+        "ai_urgency": triage_res["ai_urgency"],
+        "vulnerable_flag": triage_res["vulnerable_flag"],
+        "vulnerable_group": triage_res["vulnerable_group"],
+        "stranded": triage_res["stranded"],
+        "unable_to_evacuate": triage_res["unable_to_evacuate"],
+        "immediate_hazard": triage_res["immediate_hazard"],
+        "ai_rationale": triage_res["ai_rationale"],
+        "triage_mode": triage_res["triage_mode"],
+        "priority_score": priority_res["priority_score"],
+        "status": "Triaged",
+        "created_by_user_id": user["user_id"] if user else None,
+        "reporter_type": "authenticated" if user else "guest",
+        "photo_data_url": photo_data_url,
+        "client_report_id": client_report_id,
+        "latitude": latitude,
+        "longitude": longitude,
+        "report_language": _normalize_report_language(report_language),
+        "voice_audio_path": voice_audio_path,
+        "voice_audio_mime": voice_audio_mime,
+        "voice_duration_sec": voice_duration_sec,
+        "voice_size_bytes": voice_size_bytes,
+    }
+    new_id = create_incident(inc_payload)
+    inc = get_incident(new_id)
+    return {
+        "incident": inc,
+        "priority_breakdown": _priority_breakdown_for_incident(inc),
+        "timeline": get_incident_updates(new_id),
+    }
+
+
 @app.post("/api/incidents", status_code=201)
 def api_create_incident(
     payload: CreateIncidentRequest,
@@ -544,70 +826,137 @@ def api_create_incident(
                 "deduplicated": True,
             }
 
-    zones = get_zones()
-    zone_map = {z["zone_id"]: z for z in zones}
-    if payload.zone_id not in zone_map:
-        raise HTTPException(status_code=400, detail=f"Unknown zone_id '{payload.zone_id}'")
-
     if not payload.description.strip():
         raise HTTPException(status_code=400, detail="Incident description cannot be empty")
 
-    if payload.photo_data_url is not None:
-        allowed_prefixes = (
-            "data:image/png;base64,",
-            "data:image/jpeg;base64,",
-            "data:image/jpg;base64,",
-            "data:image/webp;base64,",
-            "data:image/gif;base64,",
-        )
-        if not payload.photo_data_url.startswith(allowed_prefixes):
-            raise HTTPException(
-                status_code=400,
-                detail="Uploaded photo must be a base64 PNG, JPEG, WEBP, or GIF image data URL.",
-            )
-
-    zone_name = zone_map[payload.zone_id]["zone_name"]
-    triage_res = triage_incident(
-        description=payload.description.strip(),
-        zone_name=zone_name,
-        location_text=payload.location_text.strip(),
+    return _create_triaged_incident(
+        zone_id=payload.zone_id,
+        description=payload.description,
+        location_text=payload.location_text,
+        reported_category=payload.reported_category,
+        reported_urgency=payload.reported_urgency,
         people_affected=payload.people_affected,
+        photo_data_url=payload.photo_data_url,
+        client_report_id=payload.client_report_id,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        report_language=payload.report_language,
+        user=user,
     )
-    priority_res = calculate_priority(triage_res)
 
-    cat = payload.reported_category if payload.reported_category in INCIDENT_CATEGORIES else "Other"
-    urgency_levels = {"Critical", "High", "Medium", "Low"}
-    reported_urgency = payload.reported_urgency if payload.reported_urgency in urgency_levels else None
-    inc_payload = {
-        "zone_id": payload.zone_id,
-        "description": payload.description.strip(),
-        "location_text": payload.location_text.strip(),
-        "reported_category": cat,
-        "reported_urgency": reported_urgency,
-        "people_affected": triage_res["people_affected"],
-        "ai_category": triage_res["ai_category"],
-        "ai_urgency": triage_res["ai_urgency"],
-        "vulnerable_flag": triage_res["vulnerable_flag"],
-        "vulnerable_group": triage_res["vulnerable_group"],
-        "stranded": triage_res["stranded"],
-        "unable_to_evacuate": triage_res["unable_to_evacuate"],
-        "immediate_hazard": triage_res["immediate_hazard"],
-        "ai_rationale": triage_res["ai_rationale"],
-        "triage_mode": triage_res["triage_mode"],
-        "priority_score": priority_res["priority_score"],
-        "status": "Triaged",
-        "created_by_user_id": user["user_id"] if user else None,
-        "reporter_type": "authenticated" if user else "guest",
-        "photo_data_url": payload.photo_data_url,
-        "client_report_id": payload.client_report_id,
-    }
-    new_id = create_incident(inc_payload)
-    created = get_incident(new_id)
-    return {
-        "incident": created,
-        "priority_breakdown": priority_res,
-        "timeline": get_incident_updates(new_id),
-    }
+
+@app.post("/api/incidents/voice", status_code=201)
+async def api_create_voice_incident(
+    zone_id: str = Form(...),
+    location_text: str = Form(""),
+    reported_category: str = Form("Other"),
+    reported_urgency: Optional[str] = Form(None),
+    people_affected: int = Form(0),
+    description: str = Form(""),
+    report_language: str = Form("en"),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
+    voice_duration_sec: Optional[float] = Form(None),
+    client_report_id: Optional[str] = Form(None),
+    audio: UploadFile = File(...),
+    user: Optional[dict[str, Any]] = Depends(get_optional_user),
+) -> dict[str, Any]:
+    if client_report_id:
+        existing = get_incident_by_client_id(client_report_id)
+        if existing:
+            return {
+                "incident": existing,
+                "priority_breakdown": _priority_breakdown_for_incident(existing),
+                "timeline": get_incident_updates(existing["incident_id"]),
+                "deduplicated": True,
+            }
+
+    raw_mime = (audio.content_type or "").split(";")[0].strip().lower()
+    if raw_mime not in ALLOWED_VOICE_MIMES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported audio format. Allowed formats: WebM, OGG, MP4/M4A, MP3, or WAV.",
+        )
+
+    if voice_duration_sec is not None and (voice_duration_sec < 0 or voice_duration_sec > MAX_VOICE_DURATION_SEC):
+        raise HTTPException(
+            status_code=400,
+            detail="Voice recording exceeds the 60-second maximum duration limit.",
+        )
+
+    audio_bytes = await audio.read(MAX_VOICE_BYTES + 1)
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Voice recording file is empty.")
+    if len(audio_bytes) > MAX_VOICE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Voice recording exceeds the 5 MB maximum file size.",
+        )
+
+    ext = ALLOWED_VOICE_MIMES[raw_mime]
+    VOICE_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    stored_filename = f"{uuid.uuid4().hex}{ext}"
+    stored_path = VOICE_STORAGE_DIR / stored_filename
+    stored_path.write_bytes(audio_bytes)
+
+    try:
+        return _create_triaged_incident(
+            zone_id=zone_id,
+            description=description,
+            location_text=location_text,
+            reported_category=reported_category,
+            reported_urgency=reported_urgency,
+            people_affected=max(0, min(1000, people_affected)),
+            photo_data_url=None,
+            client_report_id=client_report_id,
+            latitude=latitude,
+            longitude=longitude,
+            report_language=report_language,
+            user=user,
+            voice_audio_path=stored_filename,
+            voice_audio_mime=raw_mime,
+            voice_duration_sec=voice_duration_sec,
+            voice_size_bytes=len(audio_bytes),
+        )
+    except Exception:
+        stored_path.unlink(missing_ok=True)
+        raise
+
+
+@app.get("/api/incidents/{incident_id}/voice")
+def api_get_incident_voice(
+    incident_id: str,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> FileResponse:
+    inc = get_incident(incident_id)
+    if not inc or not inc.get("voice_audio_path"):
+        raise HTTPException(status_code=404, detail="Voice recording not found for this incident.")
+
+    role = user.get("role")
+    allowed = False
+    if role == "authority":
+        allowed = True
+    elif role == "response_team":
+        allowed = bool(user.get("team_id") and inc.get("assigned_team_id") == user.get("team_id"))
+    elif role == "citizen":
+        allowed = bool(user.get("user_id") and inc.get("created_by_user_id") == user.get("user_id"))
+
+    if not allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to access this incident's voice recording.",
+        )
+
+    base_dir = VOICE_STORAGE_DIR.resolve()
+    target = (base_dir / inc["voice_audio_path"]).resolve()
+    if base_dir not in target.parents or not target.is_file():
+        raise HTTPException(status_code=404, detail="Voice audio file is missing on server.")
+
+    return FileResponse(
+        path=str(target),
+        media_type=inc.get("voice_audio_mime") or "audio/webm",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/api/incidents/{incident_id}")
@@ -701,17 +1050,12 @@ def api_approve_dispatch(
 
     team_name = teams[payload.team_id]["team_name"]
     try:
-        if inc["status"] == "Triaged":
-            update_incident_workflow(
-                incident_id=incident_id,
-                new_status="In Review",
-                note="Operator reviewed incident for dispatch.",
-            )
         updated = update_incident_workflow(
             incident_id=incident_id,
             new_status="Team Assigned",
             assigned_team_id=payload.team_id,
             note=payload.note or f"Operator approved dispatch of {team_name} ({payload.team_id}).",
+            allow_auto_review=True,
         )
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))

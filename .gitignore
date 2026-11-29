@@ -48,3 +48,6 @@ Thumbs.db
 .pytest_cache/
 htmlcov/
 .coverage
+
+# Runtime citizen voice uploads
+data/voice_reports/
