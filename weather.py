@@ -328,3 +328,83 @@ def clear_cache() -> None:
     """Clear the in-memory weather cache."""
     global _weather_cache
     _weather_cache = {}
+
+
+# ---------------------------------------------------------------------------
+# Forecast accumulations (early-warning lead time) — REAL Open-Meteo forecast
+# ---------------------------------------------------------------------------
+
+def _fetch_forecast_hourly(lat: float, lon: float) -> Optional[Dict[str, Any]]:
+    """Fetch next ~48h of hourly precipitation and return 6h/12h/24h accumulations
+    from 'now'. Returns None on any failure. Real forecast data (needs connectivity)."""
+    try:
+        resp = requests.get(
+            OPEN_METEO_BASE_URL,
+            params={
+                "latitude": round(lat, 4),
+                "longitude": round(lon, 4),
+                "current": "precipitation",
+                "hourly": "precipitation",
+                "forecast_days": 2,
+                "timezone": "Asia/Kolkata",
+            },
+            timeout=WEATHER_API_TIMEOUT,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        current = data.get("current") or {}
+        hourly = data.get("hourly") or {}
+        times = hourly.get("time") or []
+        precip = hourly.get("precipitation") or []
+        cur_time = current.get("time")
+        if not (isinstance(cur_time, str) and len(times) == len(precip) and times):
+            return None
+        cur_dt = datetime.fromisoformat(cur_time)
+        future = []
+        for t, p in zip(times, precip):
+            try:
+                hdt = datetime.fromisoformat(str(t))
+            except (TypeError, ValueError):
+                continue
+            if hdt > cur_dt and p is not None and math.isfinite(float(p)):
+                future.append(float(p))
+
+        def acc(n: int) -> Optional[float]:
+            return round(sum(future[:n]), 1) if len(future) >= n else None
+
+        return {
+            "rainfall_6h": acc(6),
+            "rainfall_12h": acc(12),
+            "rainfall_24h": acc(24),
+            "source": "live_open_meteo_forecast",
+            "issued_at": cur_time,
+        }
+    except Exception as e:  # pragma: no cover - network dependent
+        logger.warning("Open-Meteo forecast error for (%s, %s): %s", lat, lon, e)
+        return None
+
+
+def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Real forecast rainfall accumulations (6h/12h/24h) per zone from Open-Meteo.
+
+    Honest offline behaviour: forecasting inherently needs connectivity, so in
+    OFFLINE_MODE or on network failure this returns available=False with a clear
+    reason rather than any fabricated/simulated forecast.
+    """
+    if OFFLINE_MODE:
+        return {"available": False, "reason": "Forecast requires connectivity (offline mode enabled).", "zones": {}}
+
+    out: Dict[str, Any] = {}
+    any_ok = False
+    with ThreadPoolExecutor(max_workers=min(5, max(1, len(zones)))) as pool:
+        futures = {pool.submit(_fetch_forecast_hourly, z["latitude"], z["longitude"]): z for z in zones}
+        for fut in as_completed(futures):
+            z = futures[fut]
+            res = fut.result()
+            if res:
+                any_ok = True
+                out[z["zone_id"]] = res
+    if not any_ok:
+        return {"available": False, "reason": "Forecast provider unreachable.", "zones": {}}
+    return {"available": True, "source": "Open-Meteo Forecast", "zones": out}

@@ -7,6 +7,7 @@ import type { Incident, IncidentUpdate, ResponseTeam, ZoneRaw } from "@/lib/type
 import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { Badge, bandFromScore, toneFromBand } from "@/components/Badge";
+import { Download } from "lucide-react";
 
 const STATUSES = ["All", "New", "Triaged", "In Review", "Team Assigned", "Acknowledged", "In Progress", "Resolved"];
 
@@ -23,6 +24,26 @@ function IncidentHistoryInner() {
   const [selectedId, setSelectedId] = useState<string | null>(initialId);
   const [timeline, setTimeline] = useState<IncidentUpdate[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportCsv = useCallback(async () => {
+    setExporting(true);
+    try {
+      const blob = await api.exportIncidentsCsv();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `floodiq_incidents_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed.");
+    } finally {
+      setExporting(false);
+    }
+  }, []);
 
   useEffect(() => {
     Promise.all([api.getZones(), api.getTeams()])
@@ -95,7 +116,19 @@ function IncidentHistoryInner() {
             Immutable SQLite audit trail of reports, triage assessments, operator approvals, and resolutions.
           </p>
         </div>
-        <Badge tone="teal">Append-Only Audit Log</Badge>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[var(--text-primary)] font-semibold text-[11.5px] disabled:opacity-50 cursor-pointer"
+            title="Download all incidents as a CSV audit export"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {exporting ? "Exporting…" : "Export CSV"}
+          </button>
+          <Badge tone="teal">Append-Only Audit Log</Badge>
+        </div>
       </div>
 
       {/* Filters */}

@@ -76,6 +76,8 @@ CREATE TABLE IF NOT EXISTS incidents (
     description         TEXT NOT NULL,
     location_text       TEXT NOT NULL DEFAULT '',
     reported_category   TEXT NOT NULL DEFAULT 'Other',
+    reported_urgency    TEXT DEFAULT NULL
+        CHECK(reported_urgency IS NULL OR reported_urgency IN ('Critical', 'High', 'Medium', 'Low')),
     people_affected     INTEGER NOT NULL DEFAULT 0,
 
     -- AI triage fields
@@ -87,7 +89,8 @@ CREATE TABLE IF NOT EXISTS incidents (
     unable_to_evacuate  INTEGER DEFAULT 0,
     immediate_hazard    INTEGER DEFAULT 0,
     ai_rationale        TEXT DEFAULT '',
-    triage_mode         TEXT DEFAULT NULL CHECK(triage_mode IN ('ai', 'fallback', 'seeded', NULL)),
+    triage_mode         TEXT DEFAULT NULL
+        CHECK(triage_mode IS NULL OR triage_mode IN ('groq', 'rule_based', 'seeded')),
 
     -- Priority
     priority_score      REAL DEFAULT 0,
@@ -103,6 +106,7 @@ CREATE TABLE IF NOT EXISTS incidents (
     reporter_type       TEXT NOT NULL DEFAULT 'guest' CHECK(reporter_type IN ('authenticated', 'guest', 'seeded')),
     tracking_code       TEXT DEFAULT NULL,
     photo_data_url      TEXT DEFAULT NULL,
+    client_report_id    TEXT DEFAULT NULL,
 
     -- Timestamps
     created_at          TEXT NOT NULL,
@@ -128,6 +132,18 @@ CREATE TABLE IF NOT EXISTS incident_updates (
     note            TEXT DEFAULT '',
     updated_at      TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS advisories (
+    advisory_id   TEXT PRIMARY KEY,
+    zone_id       TEXT NOT NULL DEFAULT 'all',
+    severity      TEXT NOT NULL DEFAULT 'Advisory'
+        CHECK(severity IN ('Emergency', 'Warning', 'Advisory')),
+    title         TEXT NOT NULL,
+    message       TEXT NOT NULL,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_by    TEXT DEFAULT NULL,
+    created_at    TEXT NOT NULL
+);
 """
 
 
@@ -146,8 +162,24 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
         return
     table_sql = row[0] or ""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(incidents)").fetchall()}
-    needs_rebuild = ("created_by_user_id" not in cols) or ("'Acknowledged'" not in table_sql)
+    # Rebuild when multi-role columns or the Acknowledged status are missing, or when
+    # the stale no-op triage_mode CHECK (which listed 'ai'/'fallback' and NULL in the
+    # IN list) is still present and needs tightening to the real written values.
+    stale_triage_check = "'ai'" in table_sql or "'fallback'" in table_sql
+    needs_rebuild = (
+        ("created_by_user_id" not in cols)
+        or ("'Acknowledged'" not in table_sql)
+        or stale_triage_check
+    )
     if not needs_rebuild:
+        # Lightweight additive migrations for already-conforming DBs.
+        if "reported_urgency" not in cols:
+            conn.execute(
+                "ALTER TABLE incidents ADD COLUMN reported_urgency TEXT DEFAULT NULL "
+                "CHECK(reported_urgency IS NULL OR reported_urgency IN ('Critical', 'High', 'Medium', 'Low'))"
+            )
+        if "client_report_id" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN client_report_id TEXT DEFAULT NULL")
         return
 
     conn.execute("PRAGMA foreign_keys = OFF")
@@ -158,6 +190,8 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             description         TEXT NOT NULL,
             location_text       TEXT NOT NULL DEFAULT '',
             reported_category   TEXT NOT NULL DEFAULT 'Other',
+            reported_urgency    TEXT DEFAULT NULL
+                CHECK(reported_urgency IS NULL OR reported_urgency IN ('Critical', 'High', 'Medium', 'Low')),
             people_affected     INTEGER NOT NULL DEFAULT 0,
             ai_category         TEXT DEFAULT NULL,
             ai_urgency          TEXT DEFAULT NULL,
@@ -167,7 +201,8 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             unable_to_evacuate  INTEGER DEFAULT 0,
             immediate_hazard    INTEGER DEFAULT 0,
             ai_rationale        TEXT DEFAULT '',
-            triage_mode         TEXT DEFAULT NULL CHECK(triage_mode IN ('ai', 'fallback', 'seeded', NULL)),
+            triage_mode         TEXT DEFAULT NULL
+                CHECK(triage_mode IS NULL OR triage_mode IN ('groq', 'rule_based', 'seeded')),
             priority_score      REAL DEFAULT 0,
             operator_priority   REAL DEFAULT NULL,
             status              TEXT NOT NULL DEFAULT 'New'
@@ -177,6 +212,7 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             reporter_type       TEXT NOT NULL DEFAULT 'guest' CHECK(reporter_type IN ('authenticated', 'guest', 'seeded')),
             tracking_code       TEXT DEFAULT NULL,
             photo_data_url      TEXT DEFAULT NULL,
+            client_report_id    TEXT DEFAULT NULL,
             created_at          TEXT NOT NULL,
             updated_at          TEXT NOT NULL
         )"""
@@ -193,7 +229,14 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
                incident_id, zone_id, description, location_text, reported_category,
                people_affected, ai_category, ai_urgency, vulnerable_flag,
                vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
-               ai_rationale, triage_mode, priority_score, operator_priority,
+               ai_rationale,
+               CASE
+                   WHEN triage_mode IN ('groq', 'rule_based', 'seeded') THEN triage_mode
+                   WHEN triage_mode = 'ai' THEN 'groq'
+                   WHEN triage_mode = 'fallback' THEN 'rule_based'
+                   ELSE NULL
+               END,
+               priority_score, operator_priority,
                status, assigned_team_id, 'seeded', created_at, updated_at
            FROM incidents"""
     )
@@ -212,6 +255,11 @@ def init_db(db_path: str | None = None) -> None:
     try:
         conn.executescript(_SCHEMA_SQL)
         _migrate_schema(conn)
+        # Idempotency for offline-queued reports: dedupe on client_report_id.
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_incidents_client_report_id "
+            "ON incidents(client_report_id) WHERE client_report_id IS NOT NULL"
+        )
         _seed_if_empty(conn)
         conn.commit()
     finally:
@@ -342,18 +390,19 @@ def create_incident(payload: dict, db_path: str | None = None) -> str:
         conn.execute(
             """INSERT INTO incidents
                (incident_id, zone_id, description, location_text, reported_category,
-                people_affected, ai_category, ai_urgency, vulnerable_flag,
+                reported_urgency, people_affected, ai_category, ai_urgency, vulnerable_flag,
                 vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
                 ai_rationale, triage_mode, priority_score, operator_priority,
                 status, assigned_team_id, created_by_user_id, reporter_type,
-                tracking_code, photo_data_url, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                tracking_code, photo_data_url, client_report_id, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 inc_id,
                 payload["zone_id"],
                 payload["description"],
                 payload.get("location_text", ""),
                 payload.get("reported_category", "Other"),
+                payload.get("reported_urgency"),
                 payload.get("people_affected", 0),
                 payload.get("ai_category"),
                 payload.get("ai_urgency"),
@@ -372,6 +421,7 @@ def create_incident(payload: dict, db_path: str | None = None) -> str:
                 reporter_type,
                 trk_code,
                 payload.get("photo_data_url"),
+                payload.get("client_report_id"),
                 now,
                 now,
             ),
@@ -719,6 +769,81 @@ def list_incidents_for_team(team_id: str, db_path: str | None = None) -> list[di
             (team_id,),
         ).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_incident_by_client_id(client_report_id: str, db_path: str | None = None) -> Optional[dict]:
+    """Return an incident previously created with this client_report_id, or None.
+    Makes offline-queued report submissions idempotent (no duplicates on re-send)."""
+    conn = _get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT * FROM incidents WHERE client_report_id = ?",
+            (client_report_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Public Advisories (authority -> zone broadcast)
+# ---------------------------------------------------------------------------
+
+def create_advisory(payload: dict, db_path: str | None = None) -> str:
+    """Insert a public advisory. Required: title, message. Optional: zone_id, severity, created_by."""
+    conn = _get_connection(db_path)
+    adv_id = f"ADV-{uuid.uuid4().hex[:8].upper()}"
+    now = _now_iso()
+    try:
+        conn.execute(
+            """INSERT INTO advisories (advisory_id, zone_id, severity, title, message, active, created_by, created_at)
+               VALUES (?, ?, ?, ?, ?, 1, ?, ?)""",
+            (
+                adv_id,
+                payload.get("zone_id") or "all",
+                payload.get("severity") or "Advisory",
+                payload["title"],
+                payload["message"],
+                payload.get("created_by"),
+                now,
+            ),
+        )
+        conn.commit()
+        return adv_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def list_active_advisories(zone_id: str | None = None, db_path: str | None = None) -> list[dict]:
+    """Return active advisories, newest first. If zone_id given, include that zone + 'all'."""
+    conn = _get_connection(db_path)
+    try:
+        if zone_id:
+            rows = conn.execute(
+                "SELECT * FROM advisories WHERE active = 1 AND (zone_id = ? OR zone_id = 'all') ORDER BY created_at DESC",
+                (zone_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM advisories WHERE active = 1 ORDER BY created_at DESC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def deactivate_advisory(advisory_id: str, db_path: str | None = None) -> bool:
+    conn = _get_connection(db_path)
+    try:
+        conn.execute("UPDATE advisories SET active = 0 WHERE advisory_id = ?", (advisory_id,))
+        changed = conn.execute("SELECT changes()").fetchone()[0] > 0
+        conn.commit()
+        return changed
     finally:
         conn.close()
 

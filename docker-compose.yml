@@ -1,0 +1,53 @@
+# FloodIQ — container orchestration
+#
+# Default (demo):     docker compose up
+#   backend (SQLite, OFFLINE_MODE) + frontend. No internet, no Postgres needed.
+#
+# Cloud profile:      docker compose --profile cloud up
+#   Also starts a Postgres service to illustrate the production topology.
+#   NOTE: the application currently runs on SQLite; Postgres here is provided as
+#   deployment scaffolding + a documented migration target (see DEPLOYMENT.md),
+#   not as the active datastore.
+
+services:
+  backend:
+    build: .
+    environment:
+      OFFLINE_MODE: "true"
+      DATABASE_PATH: /data/floodiq.db
+      FLOODIQ_AUTH_SECRET: ${FLOODIQ_AUTH_SECRET:-change-me-to-a-long-random-hex}
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      - floodiq_data:/data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  # Optional — only starts with `--profile cloud`. Production datastore target.
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["cloud"]
+    environment:
+      POSTGRES_DB: floodiq
+      POSTGRES_USER: floodiq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-floodiq}
+    volumes:
+      - floodiq_pg:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+
+volumes:
+  floodiq_data:
+  floodiq_pg:

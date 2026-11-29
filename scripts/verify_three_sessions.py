@@ -10,6 +10,7 @@ Verifies:
 - Persistence across database / backend reload
 """
 
+import os
 import sys
 import sqlite3
 from pathlib import Path
@@ -19,6 +20,13 @@ import httpx
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(PROJECT_ROOT))
+
+# Use an ISOLATED scratch database so this script never pollutes the real demo
+# database (floodiq.db). Must be set BEFORE importing api/database/config, since
+# config reads DATABASE_PATH from the environment at import time. A caller can
+# still override by exporting DATABASE_PATH themselves.
+_SCRATCH_DB = PROJECT_ROOT / "data" / "_verify_three_sessions_scratch.db"
+os.environ.setdefault("DATABASE_PATH", str(_SCRATCH_DB))
 
 import api
 import database
@@ -30,7 +38,13 @@ def run_three_session_verification():
     print("=" * 70)
 
     db_path = config.DATABASE_PATH
-    print(f"Target SQLite Database: {db_path}")
+    # Start from a clean scratch DB each run (only remove our own scratch file).
+    if str(db_path) == str(_SCRATCH_DB):
+        for suffix in ("", "-wal", "-shm"):
+            p = Path(str(db_path) + suffix)
+            if p.exists():
+                p.unlink()
+    print(f"Target SQLite Database (isolated scratch): {db_path}")
     database.init_db(db_path)
 
     # We use TestClient with separate session state for Session A, B, and C

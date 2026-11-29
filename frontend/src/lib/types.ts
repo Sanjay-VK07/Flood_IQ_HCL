@@ -27,6 +27,14 @@ export interface PrepAction {
   reason: string;
 }
 
+export interface FloodLikelihood {
+  available: boolean;
+  likelihood_index: number | null;
+  band: string | null;
+  source: string;
+  note: string;
+}
+
 export interface EvaluatedZone {
   zone_id: string;
   zone_name: string;
@@ -41,6 +49,7 @@ export interface EvaluatedZone {
   forecast_window_end?: string | null;
   forecast_source?: string | null;
   elevation_m?: number | null;
+  flood_likelihood?: FloodLikelihood | null;
   risk_score: number;
   risk_level: RiskBand;
   reasons: string[];
@@ -62,12 +71,75 @@ export interface ZoneRaw {
   description: string;
 }
 
+export interface ForecastProjection {
+  horizon: string;
+  rainfall_mm: number;
+  risk_score: number;
+  risk_level: RiskBand;
+  flood_likelihood: FloodLikelihood;
+}
+
+export interface ForecastZone {
+  zone_id: string;
+  zone_name: string;
+  issued_at: string | null;
+  projections: ForecastProjection[];
+}
+
+export interface ForecastResponse {
+  available: boolean;
+  reason?: string;
+  source?: string;
+  data_note?: string;
+  zones: ForecastZone[];
+}
+
+export interface Advisory {
+  advisory_id: string;
+  zone_id: string;
+  severity: "Emergency" | "Warning" | "Advisory";
+  title: string;
+  message: string;
+  active: number;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface AllocationEntry {
+  incident_id: string;
+  priority_score: number;
+  priority_band: RiskBand;
+  zone_id: string;
+  ai_category: string;
+  recommended_team: ResponseTeam;
+  match_score: number;
+  distance_km: number;
+  reason: string;
+}
+
+export interface AllocationPlan {
+  plan: AllocationEntry[];
+  unassigned: { incident_id: string; priority_score: number; zone_id: string; ai_category: string; reason: string }[];
+  available_team_count: number;
+  open_incident_count: number;
+  assigned_count: number;
+}
+
+export interface AssignedTeamView {
+  team_id: string;
+  team_name: string;
+  specialty: string;
+  base_zone: string;
+  distance_km: number | null;
+}
+
 export interface Incident {
   incident_id: string;
   zone_id: string;
   description: string;
   location_text: string;
   reported_category: string;
+  reported_urgency?: string | null;
   people_affected: number;
   ai_category: string | null;
   ai_urgency: string | null;
@@ -86,6 +158,7 @@ export interface Incident {
   reporter_type?: string | null;
   tracking_code?: string | null;
   photo_data_url?: string | null;
+  assigned_team?: AssignedTeamView | null;
   created_at: string;
   updated_at: string;
 }
@@ -101,6 +174,7 @@ export interface PublicTrackResponse {
     ai_urgency: string | null;
     status: string;
     assigned_team_id: string | null;
+    assigned_team?: AssignedTeamView | null;
     reporter_type: string | null;
     created_at: string;
     updated_at: string;
@@ -195,9 +269,34 @@ export interface RiskResponse {
   use_simulation: boolean;
   rainfall_mm: number;
   model_mode?: string;
+  ml_signal?: string;
   dataset_available?: boolean;
   zones: EvaluatedZone[];
   summary: Record<RiskBand, number>;
+}
+
+export interface FloodModelStatus {
+  available: boolean;
+  error?: string | null;
+  model_type?: string | null;
+  task?: string;
+  trained_at?: string;
+  feature_columns?: string[];
+  training_rows_used?: number;
+  class_counts?: { flood: number; no_flood: number };
+  base_rate_positive?: number;
+  metrics?: {
+    roc_auc?: number;
+    pr_auc_average_precision?: number;
+    evaluation?: string;
+    [key: string]: number | string | Record<string, number> | undefined;
+  };
+  feature_importance?: {
+    feature: string;
+    standardized_coefficient: number;
+    direction: string;
+  }[];
+  honesty_notes?: string[];
 }
 
 export interface DatasetStatusResponse {
@@ -269,6 +368,7 @@ export interface SystemStatusResponse {
     latest_frame_time?: number | null;
     past_frame_count?: number;
   };
+  ml_model?: FloodModelStatus;
   database: {
     engine: string;
     incident_count: number;

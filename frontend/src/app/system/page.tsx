@@ -93,6 +93,43 @@ export default function SystemInfoPage() {
 
         <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2">
           <div className="flex items-center justify-between">
+            <span className="text-[13px] font-bold text-[var(--text-primary)]">Flood-Likelihood Model (ML)</span>
+            <Badge tone={status.ml_model?.available ? "low" : "moderate"}>
+              {status.ml_model?.available ? "Logistic Regression" : "Not Trained"}
+            </Badge>
+          </div>
+          {status.ml_model?.available ? (
+            <div className="text-[12px] text-[var(--text-secondary)] space-y-1">
+              <div>
+                ROC-AUC: <b className="text-[var(--text-primary)]">{status.ml_model.metrics?.roc_auc ?? "—"}</b>
+                {" · "}PR-AUC: <b className="text-[var(--text-primary)]">{status.ml_model.metrics?.pr_auc_average_precision ?? "—"}</b>
+              </div>
+              <div className="text-[11px]">
+                Trained on <b className="text-[var(--text-primary)]">{status.ml_model.training_rows_used?.toLocaleString()}</b> labeled days
+                {" · "}flood base rate{" "}
+                <b className="text-[var(--text-primary)]">
+                  {status.ml_model.base_rate_positive != null ? (status.ml_model.base_rate_positive * 100).toFixed(1) + "%" : "—"}
+                </b>
+              </div>
+              <div className="text-[11px]">
+                Top driver:{" "}
+                <b className="text-[var(--text-primary)]">
+                  {status.ml_model.feature_importance?.[0]?.feature ?? "rainfall"}
+                </b>
+              </div>
+              <div className="text-[10.5px] text-[var(--text-muted)]">
+                Parallel data-driven signal shown beside the heuristic; demonstration model, not a validated forecast.
+              </div>
+            </div>
+          ) : (
+            <div className="text-[12px] text-[var(--text-secondary)]">
+              Model artifact not found. Run <code className="text-[var(--teal)]">python train_model.py</code> to enable the parallel ML signal.
+            </div>
+          )}
+        </div>
+
+        <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2">
+          <div className="flex items-center justify-between">
             <span className="text-[13px] font-bold text-[var(--text-primary)]">Database & Persistence</span>
             <Badge tone="low">SQLite WAL</Badge>
           </div>

@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { SimulationProvider } from "@/context/SimulationContext";
 import { AppShell } from "@/components/AppShell";
+import OfflineQueueFlusher from "@/components/OfflineQueueFlusher";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -45,6 +46,7 @@ export default function RootLayout({
         <ThemeProvider>
           <AuthProvider>
             <SimulationProvider>
+              <OfflineQueueFlusher />
               <AppShell>{children}</AppShell>
             </SimulationProvider>
           </AuthProvider>

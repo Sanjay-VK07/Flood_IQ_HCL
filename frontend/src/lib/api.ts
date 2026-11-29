@@ -1,8 +1,11 @@
 import type {
+  Advisory,
+  AllocationPlan,
   AuthUser,
   DashboardResponse,
   DatasetStatusResponse,
   HistoricalWeatherResponse,
+  ForecastResponse,
   Incident,
   IncidentUpdate,
   LoginResponse,
@@ -118,6 +121,16 @@ export const api = {
 
   listCitizenIncidents: () => request<Incident[]>("/api/citizen/incidents"),
 
+  exportIncidentsCsv: async (): Promise<Blob> => {
+    const token = getStoredToken();
+    const res = await fetch(`${getApiBase()}/api/incidents/export`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`Export failed (${res.status})`);
+    return res.blob();
+  },
+
   listTeamIncidents: () => request<TeamIncidentsResponse>("/api/team/incidents"),
 
   trackPublicIncident: (incidentId: string, trackingCode: string) =>
@@ -130,8 +143,10 @@ export const api = {
     description: string;
     location_text: string;
     reported_category: string;
+    reported_urgency?: string | null;
     people_affected: number;
     photo_data_url?: string | null;
+    client_report_id?: string | null;
   }) =>
     request<{ incident: Incident; priority_breakdown: PriorityBreakdown; timeline: IncidentUpdate[] }>(
       "/api/incidents",
@@ -147,6 +162,22 @@ export const api = {
     ),
 
   getTeams: () => request<ResponseTeam[]>("/api/teams"),
+
+  getAllocation: () => request<AllocationPlan>("/api/allocation"),
+
+  getForecast: () => request<ForecastResponse>("/api/forecast"),
+
+  listAdvisories: (zoneId?: string) =>
+    request<Advisory[]>(`/api/advisories${zoneId ? `?zone_id=${encodeURIComponent(zoneId)}` : ""}`),
+
+  createAdvisory: (payload: { title: string; message: string; zone_id: string; severity: string }) =>
+    request<{ advisory_id: string; status: string }>("/api/advisories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  deactivateAdvisory: (advisoryId: string) =>
+    request<{ status: string }>(`/api/advisories/${advisoryId}/deactivate`, { method: "POST" }),
 
   getRecommendations: (id: string) =>
     request<TeamRecommendation>(`/api/incidents/${encodeURIComponent(id)}/recommendations`),

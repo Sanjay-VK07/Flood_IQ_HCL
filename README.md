@@ -2,7 +2,7 @@
 
 **AI-Assisted Urban Flood Intelligence & Emergency Response Coordination**
 
-> **Technical Scope**: Zone risk scores use an explainable heuristic (`R = 0.40P + 0.30D + 0.30L`), not a validated hydrological forecasting model. Response teams, bases, and equipment records are configured operational data. Groq AI (with deterministic rule-based fallback) assists with incident triage, while human operators retain sole dispatch authority.
+> **Technical Scope**: Zone risk scores use an explainable heuristic (`R = 0.40P + 0.30D + 0.30L`), not a validated hydrological forecasting model. A logistic-regression **flood-likelihood model** (trained on the historical archive) is shown as a *parallel, data-driven signal alongside* — never replacing — the heuristic; it is a demonstration model (≈288 confirmed flood rows), not an operational forecast. Response teams, bases, and equipment records are configured operational data. Groq AI (with deterministic rule-based fallback) assists with incident triage, while human operators retain sole dispatch authority.
 
 ---
 
@@ -96,13 +96,48 @@ Open `http://localhost:3000/login` in your browser.
 
 ---
 
-## Dataset Availability
+## Dataset & Flood-Likelihood Model
 
-The historical dataset (`data/floodiq_training_dataset.csv`, 28,943 rows) and metadata (`data/dataset_metadata.json`) are pre-generated in the repository from Open-Meteo Historical Weather (2010–2025), Zenodo Global Flood Records, and NASA SRTM 90m (`data/cache/`). To regenerate it from cached/public sources:
+The historical archive (`data/floodiq_training_dataset.csv`, 28,943 rows) and metadata (`data/dataset_metadata.json`) are pre-generated in the repository from Open-Meteo Historical Weather (2010–2025), Zenodo Global Flood Records, and NASA SRTM 90m (`data/cache/`). To regenerate it from cached/public sources:
 
 ```bash
 python data_pipeline.py
 ```
+
+**Flood-likelihood model (parallel ML signal).** `train_model.py` trains an explainable **logistic-regression** classifier on this archive to produce a *data-driven flood-likelihood index* per zone, shown **alongside** the heuristic (never replacing it). Features are limited to what the live app actually has at inference time — 24h rainfall (the operator's simulated/live value) and SRTM elevation — so inference is honest. The artifact and honest metrics are written to `data/model/`:
+
+```bash
+python train_model.py
+```
+
+Because confirmed flood rows are rare (~288 of ~20k labeled days, ~1.4% base rate), the model is a **demonstration**, not a validated operational forecast. It is evaluated by stratified cross-validation and reports **ROC-AUC / PR-AUC / precision / recall** (not accuracy, which is meaningless under this imbalance). Live metrics and feature importances are visible on the `/system` page and `GET /api/system/status` (`ml_model` block). If the artifact is absent, the app degrades gracefully to the heuristic alone.
+
+---
+
+## Offline Demonstration (no internet)
+
+FloodIQ is built to run **fully offline**. External services (Open-Meteo, RainViewer radar, OSM Overpass, Groq) all degrade gracefully, and the map uses a **local schematic** (`frontend/public/hyderabad_context.geojson`) so it never renders blank — real OpenStreetMap street tiles are an opt-in toggle that needs internet.
+
+**One-time setup (while online):**
+```bash
+# Backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env            # (a demo .env is already provided; see below)
+python train_model.py           # train the flood-likelihood model artifact
+# Frontend (downloads deps + self-hosts the Inter font at build time)
+cd frontend && npm install && npm run build && cd ..
+```
+
+**The provided `.env` is pre-set for offline demos** with `OFFLINE_MODE=true` (no external API calls / no network hangs) and a **fixed `FLOODIQ_AUTH_SECRET`** so bearer tokens survive a backend restart during the demo (otherwise every login is invalidated on restart).
+
+**Run the demo (offline):**
+```bash
+uvicorn api:app --host 0.0.0.0 --port 8000          # Terminal 1
+cd frontend && npm run start -- -H 0.0.0.0 -p 3000  # Terminal 2
+```
+
+> Note: the repository also contains a legacy Streamlit app (`app.py`, `ui_components.py`). It is **not** part of this FastAPI + Next.js submission and is not needed to run or demonstrate FloodIQ.
 
 ---
 
@@ -157,6 +192,7 @@ npm run build
 - **Port `3000` or `8000` already in use**: Start Next.js on `-p 3005` and add `http://localhost:3005` to `CORS_ORIGINS` in `.env`, then restart Uvicorn.
 - **PowerShell `Activate.ps1` execution policy error**: Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` before activating `.venv\Scripts\Activate.ps1`, or invoke `.venv\Scripts\python.exe` directly.
 - **`GROQ_API_KEY` missing, invalid (`401`), or rate-limited (`429`)**: FloodIQ automatically switches to `rule_based` deterministic triage so all workflows continue without interruption. Check `/system` for current provider diagnostics.
+- **Frontend build fails with `ERR_REQUIRE_ESM` / `require() of ES Module ... magic-string`**: you are on an older Node (e.g. Node 18). Use **Node 20.19+ or 22+** (`nvm use 22`), which supports `require()` of ESM modules, then re-run `npm run build`.
 - **LAN access from another device**: Start both servers with `--host 0.0.0.0` / `-H 0.0.0.0`, allow TCP ports `8000` and `3000`/`3005` in your firewall, and add `http://<your-lan-ip>:3000` to `CORS_ORIGINS` in `.env`.
 
 ---

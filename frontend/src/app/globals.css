@@ -79,6 +79,22 @@ body {
   font-size: 10px !important;
 }
 
+/* Permanent zone name labels on the offline schematic map */
+.fiq-dark-map .leaflet-tooltip.fiq-zone-label {
+  background: rgba(13, 28, 40, 0.82);
+  border: 1px solid var(--border-active);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  box-shadow: none;
+  white-space: nowrap;
+}
+.fiq-dark-map .leaflet-tooltip.fiq-zone-label::before {
+  display: none;
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

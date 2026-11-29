@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, AlertTriangle, ChevronDown, ChevronUp, History } from "lucide-react";
 import { api } from "@/lib/api";
-import type { Incident, PriorityBreakdown, ResponseTeam, TeamRecommendation, ZoneRaw } from "@/lib/types";
+import type { Advisory, AllocationPlan, Incident, PriorityBreakdown, ResponseTeam, TeamRecommendation, ZoneRaw } from "@/lib/types";
 import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { Badge, bandFromScore, toneFromBand } from "@/components/Badge";
@@ -27,13 +27,28 @@ function ControlRoomInner() {
   const [showCompare, setShowCompare] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+  const [allocation, setAllocation] = useState<AllocationPlan | null>(null);
+  const [planBusyId, setPlanBusyId] = useState<string | null>(null);
+  const [advisories, setAdvisories] = useState<Advisory[]>([]);
+  const [advTitle, setAdvTitle] = useState("");
+  const [advMessage, setAdvMessage] = useState("");
+  const [advZone, setAdvZone] = useState("all");
+  const [advSeverity, setAdvSeverity] = useState("Warning");
+  const [advBusy, setAdvBusy] = useState(false);
 
   const loadList = useCallback(async () => {
     try {
-      const [incs, zList, tList] = await Promise.all([api.listIncidents(), api.getZones(), api.getTeams()]);
+      const [incs, zList, tList, alloc] = await Promise.all([
+        api.listIncidents(),
+        api.getZones(),
+        api.getTeams(),
+        api.getAllocation().catch(() => null),
+      ]);
       setIncidents(incs);
       setZones(zList);
       setTeams(tList);
+      setAllocation(alloc);
+      api.listAdvisories().then(setAdvisories).catch(() => {});
       setSelectedId((prev) => {
         if (prev && incs.some((i) => i.incident_id === prev)) return prev;
         if (initialId && incs.some((i) => i.incident_id === initialId)) return initialId;
@@ -43,6 +58,51 @@ function ControlRoomInner() {
       setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Failed to load Control Room data." });
     }
   }, [initialId]);
+
+  const approveFromPlan = useCallback(async (incidentId: string, teamId: string) => {
+    setPlanBusyId(incidentId);
+    setFeedback(null);
+    try {
+      await api.approveDispatch(incidentId, teamId, "Approved from recommended dispatch plan.");
+      setFeedback({ type: "ok", msg: `Dispatched team to ${incidentId}.` });
+      await loadList();
+      triggerRefresh();
+    } catch (err) {
+      setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Dispatch failed." });
+    } finally {
+      setPlanBusyId(null);
+    }
+  }, [loadList, triggerRefresh]);
+
+  const publishAdvisory = useCallback(async () => {
+    if (advTitle.trim().length < 3 || advMessage.trim().length < 3) {
+      setFeedback({ type: "err", msg: "Advisory needs a title and message (min 3 chars)." });
+      return;
+    }
+    setAdvBusy(true);
+    setFeedback(null);
+    try {
+      await api.createAdvisory({ title: advTitle.trim(), message: advMessage.trim(), zone_id: advZone, severity: advSeverity });
+      setAdvTitle("");
+      setAdvMessage("");
+      setFeedback({ type: "ok", msg: "Public advisory published to citizens." });
+      const list = await api.listAdvisories();
+      setAdvisories(list);
+    } catch (err) {
+      setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Failed to publish advisory." });
+    } finally {
+      setAdvBusy(false);
+    }
+  }, [advTitle, advMessage, advZone, advSeverity]);
+
+  const retireAdvisory = useCallback(async (advisoryId: string) => {
+    try {
+      await api.deactivateAdvisory(advisoryId);
+      setAdvisories((prev) => prev.filter((a) => a.advisory_id !== advisoryId));
+    } catch {
+      // non-fatal
+    }
+  }, []);
 
   useEffect(() => {
     loadList();
@@ -126,6 +186,126 @@ function ControlRoomInner() {
           <span>{feedback.msg}</span>
         </div>
       )}
+
+      {allocation && allocation.open_incident_count > 0 && (
+        <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#21C7B7] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--teal)]">
+                Recommended Dispatch Plan
+              </div>
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
+                Optimized across {allocation.open_incident_count} open incident(s) and {allocation.available_team_count} available team(s) by priority, specialty &amp; proximity. You approve each dispatch.
+              </p>
+            </div>
+            <Badge tone={allocation.unassigned.length > 0 ? "high" : "low"}>
+              {allocation.assigned_count} matched · {allocation.unassigned.length} unassigned
+            </Badge>
+          </div>
+          <div className="space-y-1.5">
+            {allocation.plan.map((p, idx) => (
+              <div key={p.incident_id} className="flex flex-wrap items-center gap-2 p-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px]">
+                <span className="w-5 text-center font-bold text-[var(--text-muted)]">{idx + 1}</span>
+                <Badge tone={toneFromBand(p.priority_band)}>{Math.round(p.priority_score)}</Badge>
+                <span className="font-mono text-[11px] text-[var(--text-primary)]">{p.incident_id}</span>
+                <span className="text-[var(--text-secondary)]">{p.ai_category}</span>
+                <span className="text-[var(--text-muted)]">→</span>
+                <span className="font-semibold text-[var(--text-primary)]">{p.recommended_team.team_name}</span>
+                <span className="text-[var(--text-muted)] hidden sm:inline">({p.reason})</span>
+                <button
+                  type="button"
+                  onClick={() => void approveFromPlan(p.incident_id, p.recommended_team.team_id)}
+                  disabled={planBusyId === p.incident_id}
+                  className="ml-auto px-2.5 py-1 rounded-[4px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] font-bold text-[11px] disabled:opacity-50 cursor-pointer"
+                >
+                  {planBusyId === p.incident_id ? "Dispatching…" : "Approve & Dispatch"}
+                </button>
+              </div>
+            ))}
+            {allocation.unassigned.map((u) => (
+              <div key={u.incident_id} className="flex flex-wrap items-center gap-2 p-2 rounded-[4px] bg-[#FF5364]/10 border border-[#FF5364]/30 text-[12px]">
+                <span className="font-mono text-[11px] text-[var(--text-primary)]">{u.incident_id}</span>
+                <span className="text-[var(--text-secondary)]">{u.ai_category}</span>
+                <span className="ml-auto text-[#FFB3BA] font-semibold text-[11px]">{u.reason}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2.5">
+        <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--teal)]">
+          Public Advisory Broadcast
+        </div>
+        <p className="text-[11px] text-[var(--text-secondary)]">
+          Issue an official advisory shown to citizens on their dashboard. (In production this also drives a CAP/cell-broadcast channel — see DEPLOYMENT.md.)
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <select
+            value={advSeverity}
+            onChange={(e) => setAdvSeverity(e.target.value)}
+            className="px-2 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)]"
+            aria-label="Advisory severity"
+          >
+            <option value="Emergency">Emergency</option>
+            <option value="Warning">Warning</option>
+            <option value="Advisory">Advisory</option>
+          </select>
+          <select
+            value={advZone}
+            onChange={(e) => setAdvZone(e.target.value)}
+            className="px-2 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] sm:col-span-1"
+            aria-label="Advisory zone"
+          >
+            <option value="all">All zones</option>
+            {zones.map((z) => (
+              <option key={z.zone_id} value={z.zone_id}>{z.zone_name}</option>
+            ))}
+          </select>
+          <input
+            value={advTitle}
+            onChange={(e) => setAdvTitle(e.target.value)}
+            placeholder="Advisory title (e.g. Evacuate low-lying lanes)"
+            className="px-2 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] sm:col-span-2"
+          />
+        </div>
+        <textarea
+          value={advMessage}
+          onChange={(e) => setAdvMessage(e.target.value)}
+          placeholder="Message to citizens — safe actions, routes, hazards to avoid…"
+          rows={2}
+          className="w-full px-2 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)]"
+        />
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => void publishAdvisory()}
+            disabled={advBusy}
+            className="px-3 py-1.5 rounded-[4px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] font-bold text-[12px] disabled:opacity-50 cursor-pointer"
+          >
+            {advBusy ? "Publishing…" : "Publish Advisory"}
+          </button>
+          <span className="text-[11px] text-[var(--text-muted)]">{advisories.length} active</span>
+        </div>
+        {advisories.length > 0 && (
+          <div className="space-y-1 pt-1 border-t border-[var(--border-hairline)]">
+            {advisories.map((a) => (
+              <div key={a.advisory_id} className="flex items-center gap-2 text-[11.5px]">
+                <Badge tone={a.severity === "Emergency" ? "critical" : a.severity === "Warning" ? "high" : "teal"}>{a.severity}</Badge>
+                <span className="text-[var(--text-primary)] font-semibold truncate">{a.title}</span>
+                <span className="text-[var(--text-muted)] shrink-0">{a.zone_id === "all" ? "All" : a.zone_id}</span>
+                <button
+                  type="button"
+                  onClick={() => void retireAdvisory(a.advisory_id)}
+                  className="ml-auto text-[11px] text-[var(--text-muted)] hover:text-[#FF5364] cursor-pointer shrink-0"
+                >
+                  Retire
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {incidents.length === 0 ? (
         <div className="p-6 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[13px] text-[var(--text-secondary)]">
@@ -220,6 +400,17 @@ function ControlRoomInner() {
                     <div>
                       Affected: <b className="text-[var(--text-primary)]">{detail.incident.people_affected}</b>
                     </div>
+                    {detail.incident.reported_urgency && (
+                      <div>
+                        Citizen-reported:{" "}
+                        <b
+                          className="text-[var(--text-primary)]"
+                          title="Urgency the reporter selected. Informs review; does not set the priority score."
+                        >
+                          {detail.incident.reported_urgency}
+                        </b>
+                      </div>
+                    )}
                     <div>
                       Vulnerable:{" "}
                       <b className="text-[var(--text-primary)]">

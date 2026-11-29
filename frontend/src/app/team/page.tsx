@@ -147,6 +147,10 @@ export default function TeamPortalPage() {
     (i) => i.status === "Acknowledged" || i.status === "In Progress"
   ).length;
   const resolvedCount = incidents.filter((i) => i.status === "Resolved").length;
+  // Active queue excludes resolved missions so completed work doesn't clutter the
+  // actionable dispatch list; resolved items are summarised separately below.
+  const activeIncidents = incidents.filter((i) => i.status !== "Resolved");
+  const resolvedIncidents = incidents.filter((i) => i.status === "Resolved");
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-16">
@@ -270,22 +274,23 @@ export default function TeamPortalPage() {
           <div className="bg-[var(--bg-panel)] border border-[var(--border-hairline)] rounded-[12px] p-6 text-center text-[13px] text-[var(--text-secondary)]">
             Loading assigned dispatch queue...
           </div>
-        ) : incidents.length === 0 ? (
+        ) : activeIncidents.length === 0 ? (
           <div
             style={{ boxShadow: "var(--card-shadow)" }}
             className="bg-[var(--bg-panel)] border border-[var(--border-hairline)] rounded-[12px] p-6 text-center space-y-2"
           >
             <div className="text-[15px] font-bold text-[var(--text-primary)]">
-              No Assigned Incidents
+              No Active Incidents
             </div>
             <p className="text-[12.5px] text-[var(--text-secondary)]">
-              Your unit currently has no dispatched incidents. Stand by for Municipal Authority
+              Your unit currently has no active dispatched incidents. Stand by for Municipal Authority
               approval.
+              {resolvedCount > 0 && ` ${resolvedCount} mission${resolvedCount > 1 ? "s" : ""} resolved.`}
             </p>
           </div>
         ) : (
           <div className="space-y-4">
-            {incidents.map((inc) => {
+            {activeIncidents.map((inc) => {
               const isBusy = updatingId === inc.incident_id;
               const tl = timelines[inc.incident_id];
               return (
@@ -462,6 +467,28 @@ export default function TeamPortalPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {resolvedIncidents.length > 0 && (
+          <div className="bg-[var(--bg-panel)] border border-[var(--border-hairline)] rounded-[12px] p-4 space-y-2">
+            <div className="text-[12px] font-bold text-[var(--text-secondary)] uppercase tracking-wide">
+              Completed Missions ({resolvedIncidents.length})
+            </div>
+            <div className="space-y-1.5">
+              {resolvedIncidents.map((inc) => (
+                <div
+                  key={inc.incident_id}
+                  className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)] opacity-80"
+                >
+                  <span className="font-mono text-[11px] text-[var(--text-primary)]">{inc.incident_id}</span>
+                  <span className="truncate flex-1">{inc.ai_category || inc.reported_category} · {inc.location_text || inc.zone_id}</span>
+                  <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[10.5px] font-semibold shrink-0">
+                    Resolved
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </main>

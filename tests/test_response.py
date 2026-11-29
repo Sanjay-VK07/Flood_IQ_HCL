@@ -21,6 +21,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from response_engine import (
+    allocate_teams,
     calculate_priority,
     classify_priority,
     haversine_distance,
@@ -218,3 +219,44 @@ class TestTeamRecommendation:
         assert res["recommended_team"] is None
         assert res["available_team_count"] == 0
         assert "No response teams are currently Available" in res["match_reason"]
+
+
+class TestMultiIncidentAllocation:
+    def _teams(self):
+        return [
+            {"team_id": "wrt_01", "team_name": "Water Rescue Alpha", "specialty": "Water Rescue",
+             "base_zone": "a", "latitude": 17.41, "longitude": 78.47, "status": "Available"},
+            {"team_id": "get_01", "team_name": "General Team 1", "specialty": "General Emergency",
+             "base_zone": "b", "latitude": 17.44, "longitude": 78.45, "status": "Available"},
+        ]
+
+    def test_priority_order_and_specialty_match(self):
+        incidents = [
+            {"incident_id": "LOW", "priority_score": 40, "ai_category": "Road Blockage", "zone_id": "z", "latitude": 17.44, "longitude": 78.45},
+            {"incident_id": "HIGH", "priority_score": 95, "ai_category": "Water Rescue", "zone_id": "z", "latitude": 17.41, "longitude": 78.47},
+        ]
+        res = allocate_teams(incidents, self._teams())
+        # Highest priority served first
+        assert res["plan"][0]["incident_id"] == "HIGH"
+        # Water rescue incident gets the water rescue team
+        assert res["plan"][0]["recommended_team"]["team_id"] == "wrt_01"
+        assert res["assigned_count"] == 2
+        assert res["unassigned"] == []
+
+    def test_more_incidents_than_teams_flags_unassigned(self):
+        incidents = [
+            {"incident_id": f"I{i}", "priority_score": 90 - i, "ai_category": "Water Rescue", "zone_id": "z"}
+            for i in range(4)
+        ]
+        res = allocate_teams(incidents, self._teams())
+        assert res["assigned_count"] == 2
+        assert len(res["unassigned"]) == 2
+        # The two highest-priority incidents are the ones assigned
+        assert {p["incident_id"] for p in res["plan"]} == {"I0", "I1"}
+
+    def test_no_available_teams(self):
+        incidents = [{"incident_id": "X", "priority_score": 80, "ai_category": "Water Rescue", "zone_id": "z"}]
+        teams = [{**t, "status": "Assigned"} for t in self._teams()]
+        res = allocate_teams(incidents, teams)
+        assert res["assigned_count"] == 0
+        assert len(res["unassigned"]) == 1

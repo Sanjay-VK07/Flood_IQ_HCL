@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { Download } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid } from "recharts";
 import { api, getApiBase } from "@/lib/api";
-import type { DatasetStatusResponse, HistoricalWeatherResponse, RiskResponse } from "@/lib/types";
+import type { DatasetStatusResponse, ForecastResponse, HistoricalWeatherResponse, RiskResponse } from "@/lib/types";
 import { useSimulation } from "@/context/SimulationContext";
 import { Badge, toneFromBand } from "@/components/Badge";
 import { HyderabadMap } from "@/components/HyderabadMap";
@@ -14,8 +14,12 @@ export default function FloodRiskPage() {
   const [data, setData] = useState<RiskResponse | null>(null);
   const [dsStatus, setDsStatus] = useState<DatasetStatusResponse | null>(null);
   const [histWeather, setHistWeather] = useState<HistoricalWeatherResponse | null>(null);
-  const [refreshingDs, setRefreshingDs] = useState(false);
+  const [forecast, setForecast] = useState<ForecastResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.getForecast().then(setForecast).catch(() => setForecast({ available: false, reason: "Forecast unavailable.", zones: [] }));
+  }, [refreshTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,18 +49,6 @@ export default function FloodRiskPage() {
       cancelled = true;
     };
   }, [rainfallMm, isSim, refreshTick]);
-
-  const handleRefreshDataset = async () => {
-    setRefreshingDs(true);
-    try {
-      const updated = await api.refreshDataset();
-      setDsStatus(updated);
-    } catch {
-      // handled silently; cached status remains visible
-    } finally {
-      setRefreshingDs(false);
-    }
-  };
 
   if (error) {
     return (
@@ -100,6 +92,7 @@ export default function FloodRiskPage() {
             Scenario Presets:
           </span>
           {[
+            { mm: 5, label: "5mm Drizzle" },
             { mm: 20, label: "20mm Light" },
             { mm: 50, label: "50mm Monsoon" },
             { mm: 100, label: "100mm Cloudburst" },
@@ -154,17 +147,18 @@ export default function FloodRiskPage() {
         </div>
 
         <div className="xl:col-span-6 space-y-3">
-          <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#21C7B7]">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal)]">
-              Heuristic Calculation Engine
-            </div>
-            <div className="text-[13px] font-mono font-semibold text-[var(--text-primary)] mt-1">
+          <details className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#21C7B7]">
+            <summary className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal)] cursor-pointer select-none list-none flex items-center justify-between">
+              <span>Heuristic Calculation Engine</span>
+              <span className="text-[var(--text-muted)] font-normal normal-case">How the score is computed ▾</span>
+            </summary>
+            <div className="text-[13px] font-mono font-semibold text-[var(--text-primary)] mt-2">
               R = 0.40 &times; P (Rainfall) + 0.30 &times; D (Drainage) + 0.30 &times; L (Low-Lying)
             </div>
             <div className="text-[11px] text-[var(--text-secondary)] mt-1">
               Normalization: <span className="font-mono text-[#D9E3F2]">P = min(100, (rainfall_mm / 150) &times; 100)</span>. Bands: 0–29 Low, 30–49 Moderate, 50–74 High, 75–100 Critical.
             </div>
-          </div>
+          </details>
 
           {focusZone && (
             <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2.5">
@@ -267,11 +261,70 @@ export default function FloodRiskPage() {
         </div>
       </div>
 
+      {/* Forecast / Early Warning */}
+      <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#55A8FF]">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 className="text-[13px] font-bold text-[var(--text-primary)]">Forecast Early-Warning (next 6 / 12 / 24h)</h2>
+          <Badge tone={forecast?.available ? "blue" : "moderate"}>
+            {forecast?.available ? (forecast.source || "Live Forecast") : "Needs connectivity"}
+          </Badge>
+        </div>
+        {forecast?.available ? (
+          <>
+            <p className="text-[11px] text-[var(--text-secondary)] mb-2">
+              Projected risk &amp; flood-likelihood computed on <b>real Open-Meteo forecast rainfall</b> — early-warning lead time. Model estimate, not a validated hydrological forecast.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12px]">
+                <thead>
+                  <tr className="border-b border-[var(--border-hairline)] text-[10.5px] uppercase tracking-wider text-[var(--text-muted)] text-left">
+                    <th className="py-2 pr-3">Zone</th>
+                    <th className="py-2 pr-3">+6h</th>
+                    <th className="py-2 pr-3">+12h</th>
+                    <th className="py-2 pr-3">+24h</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1E384D]/70">
+                  {forecast.zones.map((z) => (
+                    <tr key={z.zone_id}>
+                      <td className="py-2 pr-3 font-semibold text-[var(--text-primary)]">{z.zone_name}</td>
+                      {["6h", "12h", "24h"].map((h) => {
+                        const p = z.projections.find((x) => x.horizon === h);
+                        return (
+                          <td key={h} className="py-2 pr-3">
+                            {p ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <Badge tone={toneFromBand(p.risk_level)}>{p.risk_level}</Badge>
+                                <span className="text-[10.5px] text-[var(--text-muted)]">{p.rainfall_mm}mm</span>
+                              </span>
+                            ) : <span className="text-[var(--text-muted)]">—</span>}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <p className="text-[12px] text-[var(--text-secondary)]">
+            {forecast?.reason || "Loading forecast…"} Forecasting requires live connectivity; in offline mode the system operates on scenario/simulated rainfall instead. (Production integrates IMD/Open-Meteo feeds — see DEPLOYMENT.md.)
+          </p>
+        )}
+      </div>
+
       {/* 5-Zone Comparison Matrix */}
       <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] overflow-x-auto">
         <div className="flex items-baseline justify-between mb-2">
           <h2 className="text-[13px] font-bold text-[var(--text-primary)]">5-Zone Comparison Matrix</h2>
           <span className="text-[11px] text-[var(--text-muted)]">Sorted highest illustrative risk first</span>
+        </div>
+        <div className="mb-2 p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] leading-snug">
+          <b className="text-[var(--text-primary)]">Two different measures — don&apos;t expect the numbers to match:</b>{" "}
+          <b className="text-[var(--text-primary)]">Risk Score (/100)</b> is a vulnerability <i>index</i> — how exposed a zone is overall (rainfall + drainage + terrain); it tells you <i>which zones are worst</i>.{" "}
+          <b className="text-[var(--text-primary)]">Flood-Day Likelihood (%)</b> is a <i>probability</i> from a logistic-regression model trained on 2010–2025 floods — <i>how likely it floods today</i> given this rainfall.
+          They&apos;re on different scales; agreement means both land in the same band (e.g. both High). Neither is a validated operational forecast.
         </div>
         <p className="text-[11px] text-[var(--text-secondary)] mb-2">
           The next 6-hour Open-Meteo precipitation outlook is shown separately; it does not change the illustrative heuristic risk score or represent a flood probability.
@@ -287,6 +340,7 @@ export default function FloodRiskPage() {
               <th className="py-2 pr-3">Low-Lying</th>
               <th className="py-2 pr-3">Risk Score</th>
               <th className="py-2 pr-3">Band</th>
+              <th className="py-2 pr-3" title="Model-estimated probability that a flood event occurs today given this rainfall (logistic regression trained on 2010–2025 floods). A probability (%), not a risk index.">Flood-Day Likelihood</th>
               <th className="py-2">Key Drivers</th>
             </tr>
           </thead>
@@ -334,6 +388,16 @@ export default function FloodRiskPage() {
                   <td className="py-2 pr-3">
                     <Badge tone={toneFromBand(z.risk_level)}>{z.risk_level}</Badge>
                   </td>
+                  <td className="py-2 pr-3" title={z.flood_likelihood?.note || "ML model unavailable"}>
+                    {z.flood_likelihood?.available && z.flood_likelihood.likelihood_index != null ? (
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {z.flood_likelihood.band}
+                        <span className="text-[10px] text-[var(--text-muted)]"> · ~{z.flood_likelihood.likelihood_index.toFixed(0)}% chance today</span>
+                      </span>
+                    ) : (
+                      <span className="text-[var(--text-muted)]">—</span>
+                    )}
+                  </td>
                   <td className="py-2 text-[var(--text-secondary)]">{z.reasons.slice(0, 2).join("; ")}</td>
                 </tr>
               );
@@ -376,25 +440,18 @@ export default function FloodRiskPage() {
               </div>
               <p className="text-[11px] text-[var(--text-secondary)]">
                 Sources: Open-Meteo Historical Archive (2010–2025), Zenodo Global Flood Records (19288171), and NASA SRTM 90m.
-                Supervised ML was intentionally omitted because only 3 distinct regional flood events appear in 2010–2025.
+                A logistic-regression flood-likelihood model is trained on this archive and shown as a parallel signal beside
+                the heuristic (full metrics and feature importances on the System page). Given only ~288 confirmed flood rows,
+                it is a demonstration model, not a validated operational forecast.
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <a
                   href={`${getApiBase()}/api/dataset/download`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] font-bold text-[11.5px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[var(--text-primary)] font-semibold text-[11.5px]"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download Training CSV
+                  Download dataset (provenance)
                 </a>
-                <button
-                  type="button"
-                  onClick={handleRefreshDataset}
-                  disabled={refreshingDs}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[var(--text-primary)] font-semibold text-[11.5px] disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingDs ? "animate-spin" : ""}`} />
-                  {refreshingDs ? "Refreshing..." : "Refresh Dataset"}
-                </button>
               </div>
             </div>
           ) : (

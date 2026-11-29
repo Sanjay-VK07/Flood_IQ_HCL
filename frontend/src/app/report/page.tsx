@@ -98,10 +98,10 @@ export default function CitizenReportingPage() {
             Tactical Intake & AI Triage
           </div>
           <h1 className="text-[19px] font-bold text-[var(--text-primary)] mt-0.5">
-            Citizen Reporting / Emergency Intake & AI Triage
+            Operator Intake &amp; AI Triage
           </h1>
           <p className="text-[12px] text-[var(--text-secondary)]">
-            Structured intake with Groq AI triage and automatic deterministic rule-based fallback.
+            Log a phoned-in or walk-in report, run AI triage to preview priority, then forward it to the Control Room for human-approved dispatch.
           </p>
         </div>
         <Badge tone="teal">Auto-Fallback Protected</Badge>
@@ -319,13 +319,18 @@ export default function CitizenReportingPage() {
                 {result.incident.ai_rationale}
               </div>
 
-              <Link
-                href={`/control-room?incident=${encodeURIComponent(result.incident.incident_id)}`}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-[4px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] font-bold text-[12.5px] transition-colors"
-              >
-                Forward to Response Control Room
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+              <div className="pt-1 space-y-1.5">
+                <Link
+                  href={`/control-room?incident=${encodeURIComponent(result.incident.incident_id)}`}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-[4px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] font-bold text-[12.5px] transition-colors"
+                >
+                  Next: Review &amp; Dispatch in Control Room
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <p className="text-[11px] text-[var(--text-muted)] text-center">
+                  Triage is assistive only — dispatch requires operator approval in the Control Room.
+                </p>
+              </div>
             </div>
           )}
         </div>

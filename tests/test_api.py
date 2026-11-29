@@ -112,7 +112,10 @@ def test_incident_lifecycle_and_timeline(client):
 
 
 def test_system_status_hides_api_key(client):
-    resp = client.get("/api/system/status")
+    # Requires authority role (telemetry is operator-facing).
+    assert client.get("/api/system/status").status_code == 401
+    auth = _login_headers(client, "authority@floodiq.demo", "Authority@123")
+    resp = client.get("/api/system/status", headers=auth)
     assert resp.status_code == 200
     data = resp.json()
     assert "GROQ_API_KEY" not in str(data)
@@ -151,3 +154,56 @@ def test_repeated_submissions_and_duplicate_assignment_blocked(client):
     d2 = client.post(f"/api/incidents/{id2}/approve-dispatch", json={"team_id": "wrt_01"}, headers=auth)
     assert d1.status_code == 200
     assert d2.status_code == 409
+
+
+def test_public_advisory_lifecycle(client):
+    auth = _login_headers(client, "authority@floodiq.demo", "Authority@123")
+    # Public list starts empty
+    assert client.get("/api/advisories").json() == []
+    # Citizen cannot publish
+    cit = _login_headers(client, "citizen@floodiq.demo", "Citizen@123")
+    assert client.post("/api/advisories", json={"title": "x", "message": "y"}, headers=cit).status_code == 403
+    # Authority publishes a zone advisory
+    r = client.post("/api/advisories", json={
+        "title": "Evacuate Musi lanes", "message": "Move to higher ground.",
+        "zone_id": "musi_riverfront", "severity": "Emergency",
+    }, headers=auth)
+    assert r.status_code == 201
+    adv_id = r.json()["advisory_id"]
+    # Public can read it (no auth)
+    pub = client.get("/api/advisories").json()
+    assert len(pub) == 1 and pub[0]["severity"] == "Emergency"
+    # Zone filter includes it for musi, excludes other zone
+    assert len(client.get("/api/advisories", params={"zone_id": "musi_riverfront"}).json()) == 1
+    assert len(client.get("/api/advisories", params={"zone_id": "begumpet"}).json()) == 0
+    # Unknown zone rejected
+    assert client.post("/api/advisories", json={"title": "Valid title", "message": "Valid message", "zone_id": "nope"}, headers=auth).status_code == 400
+    # Deactivate
+    assert client.post(f"/api/advisories/{adv_id}/deactivate", headers=auth).status_code == 200
+    assert client.get("/api/advisories").json() == []
+
+
+def test_allocation_plan_endpoint(client):
+    auth = _login_headers(client, "authority@floodiq.demo", "Authority@123")
+    alloc = client.get("/api/allocation", headers=auth).json()
+    assert "plan" in alloc and "unassigned" in alloc
+    assert alloc["open_incident_count"] >= 2  # seeded incidents are unassigned
+    # Highest-priority seeded incident (Critical water rescue) should be first in the plan
+    assert alloc["plan"][0]["priority_score"] >= alloc["plan"][-1]["priority_score"]
+    # Citizen blocked
+    cit = _login_headers(client, "citizen@floodiq.demo", "Citizen@123")
+    assert client.get("/api/allocation", headers=cit).status_code == 403
+
+
+def test_forecast_endpoint_rbac_and_offline(client):
+    auth = _login_headers(client, "authority@floodiq.demo", "Authority@123")
+    r = client.get("/api/forecast", headers=auth)
+    assert r.status_code == 200
+    body = r.json()
+    # Deterministic under OFFLINE_MODE (.env): honest "unavailable", never fabricated.
+    assert "available" in body
+    if not body["available"]:
+        assert "reason" in body and body["zones"] == []
+    # Citizen cannot access the operator forecast
+    cit = _login_headers(client, "citizen@floodiq.demo", "Citizen@123")
+    assert client.get("/api/forecast", headers=cit).status_code == 403

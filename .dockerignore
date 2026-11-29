@@ -1,0 +1,23 @@
+# Backend image build context excludes
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+.claude/
+tests/
+frontend/
+release/
+FloodIQ_Dataset_Submission/
+FloodIQ_Dataset_Submission.zip
+# Local demo database must not be baked into the image
+*.db
+*.db-wal
+*.db-shm
+.env
+# Large cached raw sources — only the training CSV + model artifact are needed at build/runtime
+data/cache/
+data/osm_zone_context_cache.json
+*.md

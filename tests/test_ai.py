@@ -70,6 +70,34 @@ class TestFallbackTriageKeywords:
         assert result["vulnerable_flag"] is False
 
 
+class TestNegationHandling:
+    """Negation-aware detection must not raise false positives on negated mentions."""
+
+    def test_no_elderly_not_flagged(self):
+        res = _fallback_triage("Flooding on the street but no elderly or children are present here.", "Begumpet")
+        assert res["vulnerable_flag"] is False
+        assert res["vulnerable_group"] == "None reported"
+
+    def test_no_one_trapped_not_stranded(self):
+        res = _fallback_triage("Water on the road, nobody is trapped and no one is stranded.", "Ameerpet")
+        assert res["stranded"] is False
+
+    def test_no_vehicles_stuck_not_stranded(self):
+        res = _fallback_triage("Traffic is affected but no vehicles are stuck.", "Ameerpet")
+        assert res["stranded"] is False
+
+    def test_genuine_mention_still_detected_despite_other_negation(self):
+        # Elderly is negated, but children are genuinely present -> should flag Children.
+        res = _fallback_triage("No elderly here, but two children are trapped on the roof.", "Musi Riverfront")
+        assert res["vulnerable_flag"] is True
+        assert res["vulnerable_group"] == "Children"
+        assert res["stranded"] is True
+
+    def test_no_injuries_not_medical(self):
+        res = _fallback_triage("Road is waterlogged, no one was injured.", "Ameerpet")
+        assert res["medical_emergency"] is False
+
+
 class TestIncidentAAndBScenarios:
     def test_incident_a_triage(self):
         """

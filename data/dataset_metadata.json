@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-11-20T08:17:41.482779+00:00",
-  "record_count": 28943,
+  "record_count": 29231,
   "duplicate_timestamp_location_count": 0,
   "date_coverage": {
     "start": "1986-08-15T00:00",
@@ -441,8 +441,8 @@
   },
   "class_distribution": {
     "0": 19981,
-    "uncertain": 8674,
-    "1": 288
+    "1": 576,
+    "uncertain": 8674
   },
   "label_confidence_distribution": {
     "no_recorded_flood_low_rainfall_control": 19981,
@@ -508,6 +508,7 @@
     "Multiple daily/zone rows share the same flood_event_id and must not be treated as independent flood events.",
     "Open-Meteo ERA5/IFS reanalysis grid (~9-25 km resolution) smooths localized urban cloudburst peaks.",
     "SRTM 90m elevation measures ~90m surface height and does not represent municipal storm-drainage capacity or flood susceptibility.",
-    "Dates without a Zenodo flood record during monsoon rain (>= 2.0 mm) are marked 'uncertain' rather than fabricated as non-floods."
+    "Dates without a Zenodo flood record during monsoon rain (>= 2.0 mm) are marked 'uncertain' rather than fabricated as non-floods.",
+    "Augmented 2026-11: positive flood examples broadened from ~28 Hyderabad-area to all India events in the Zenodo source (288 -> 576 confirmed rows)."
   ]
 }

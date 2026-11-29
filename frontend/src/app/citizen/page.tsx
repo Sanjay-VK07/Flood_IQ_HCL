@@ -21,14 +21,23 @@ import {
   ShieldCheck,
   Siren,
   Waves,
+  WifiOff,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { api } from "@/lib/api";
+import StatusStepper from "@/components/StatusStepper";
+import {
+  enqueueReport,
+  flushOfflineQueue,
+  newClientReportId,
+  queueCount,
+} from "@/lib/offlineQueue";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge, toneFromBand } from "@/components/Badge";
 import type {
+  Advisory,
   EvaluatedZone,
   Incident,
   IncidentUpdate,
@@ -56,6 +65,29 @@ const STATUS_BADGE: Record<string, string> = {
   Resolved: "bg-[#ECFDF5] text-[#065F46] border-[#6EE7B7] dark:bg-[#37C98A]/15 dark:text-[#37C98A] dark:border-[#37C98A]/40",
 };
 
+// Plain-language "is help coming?" status for citizens, derived from the real
+// incident status/timeline (no fabricated ETA or GPS).
+function helpStatus(status: string): { label: string; tone: "pending" | "active" | "done" } {
+  switch (status) {
+    case "Team Assigned":
+      return { label: "A response team has been assigned and is being dispatched to you.", tone: "active" };
+    case "Acknowledged":
+      return { label: "Your response team has acknowledged and is mobilizing.", tone: "active" };
+    case "In Progress":
+      return { label: "A response team is responding / on-scene now.", tone: "active" };
+    case "Resolved":
+      return { label: "Resolved — this incident has been marked complete.", tone: "done" };
+    default:
+      return { label: "Report received — under review by municipal authorities.", tone: "pending" };
+  }
+}
+
+const HELP_TONE: Record<string, string> = {
+  pending: "bg-[#FFFBEB] text-[#92400E] border-[#FCD34D] dark:bg-[#E8C45A]/12 dark:text-[#E8C45A] dark:border-[#E8C45A]/40",
+  active: "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4] dark:bg-[#21C7B7]/12 dark:text-[#21C7B7] dark:border-[#21C7B7]/40",
+  done: "bg-[#ECFDF5] text-[#065F46] border-[#6EE7B7] dark:bg-[#37C98A]/12 dark:text-[#37C98A] dark:border-[#37C98A]/40",
+};
+
 export default function CitizenPortalPage() {
   const router = useRouter();
   const { user, logout } = useAuth();
@@ -70,12 +102,23 @@ export default function CitizenPortalPage() {
 
   const [zoneId, setZoneId] = useState("musi_riverfront");
   const [category, setCategory] = useState("Water Rescue");
+  const [reportedUrgency, setReportedUrgency] = useState<string>("High");
   const [locationText, setLocationText] = useState("");
   const [peopleAffected, setPeopleAffected] = useState(1);
   const [description, setDescription] = useState("");
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [queuedNotice, setQueuedNotice] = useState<string | null>(null);
+  const [queuedCount, setQueuedCount] = useState(0);
+  const [advisories, setAdvisories] = useState<Advisory[]>([]);
+
+  useEffect(() => {
+    const load = () => api.listAdvisories().then(setAdvisories).catch(() => {});
+    load();
+    const id = setInterval(load, 15000);
+    return () => clearInterval(id);
+  }, []);
   const [submittedReceipt, setSubmittedReceipt] = useState<{
     incident: Incident;
     timeline: IncidentUpdate[];
@@ -118,6 +161,29 @@ export default function CitizenPortalPage() {
       setLoadingList(false);
     }
   }, [user]);
+
+  // Send any on-device queued reports and refresh local state. Reconnect handling
+  // is global (OfflineQueueFlusher); here we also refresh when that fires.
+  const flushQueue = useCallback(async () => {
+    const sent = await flushOfflineQueue();
+    setQueuedCount(queueCount());
+    if (sent > 0) {
+      setQueuedNotice(null);
+      await loadMyIncidents();
+    }
+  }, [loadMyIncidents]);
+
+  useEffect(() => {
+    setQueuedCount(queueCount());
+    void flushQueue();
+    const onFlushed = () => {
+      setQueuedCount(queueCount());
+      setQueuedNotice(null);
+      void loadMyIncidents();
+    };
+    window.addEventListener("floodiq:queue-flushed", onFlushed);
+    return () => window.removeEventListener("floodiq:queue-flushed", onFlushed);
+  }, [flushQueue, loadMyIncidents]);
 
   useEffect(() => {
     void loadBaseData();
@@ -174,16 +240,41 @@ export default function CitizenPortalPage() {
   async function handleSubmitReport(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError(null);
+    setQueuedNotice(null);
     setSubmitting(true);
+    const payload = {
+      zone_id: zoneId,
+      reported_category: category,
+      reported_urgency: reportedUrgency,
+      location_text: locationText,
+      people_affected: peopleAffected,
+      description,
+      photo_data_url: photoDataUrl,
+      client_report_id: newClientReportId(),
+    };
+
+    const queueOffline = () => {
+      enqueueReport({ ...payload, queued_at: new Date().toISOString() });
+      setQueuedCount(queueCount());
+      setQueuedNotice(
+        "No connection — your report is saved on this device and will be transmitted automatically when you're back online.",
+      );
+      setDescription("");
+      setLocationText("");
+      setPhotoDataUrl(null);
+      setPeopleAffected(1);
+      setReportedUrgency("High");
+    };
+
+    // Offline up-front: don't even attempt the network call.
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queueOffline();
+      setSubmitting(false);
+      return;
+    }
+
     try {
-      const res = await api.createIncident({
-        zone_id: zoneId,
-        reported_category: category,
-        location_text: locationText,
-        people_affected: peopleAffected,
-        description,
-        photo_data_url: photoDataUrl,
-      });
+      const res = await api.createIncident(payload);
       setSubmittedReceipt({ incident: res.incident, timeline: res.timeline });
       setTrackId(res.incident.incident_id);
       setTrackCode(res.incident.tracking_code || "");
@@ -191,9 +282,15 @@ export default function CitizenPortalPage() {
       setLocationText("");
       setPhotoDataUrl(null);
       setPeopleAffected(1);
+      setReportedUrgency("High");
       await loadMyIncidents();
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Failed to submit incident.");
+      // Network failure mid-request (e.g. connection dropped) → queue it.
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        queueOffline();
+      } else {
+        setSubmitError(err instanceof Error ? err.message : "Failed to submit incident.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -240,7 +337,9 @@ export default function CitizenPortalPage() {
     { id: "overview" as const, label: "Dashboard", icon: LayoutGrid },
     { id: "report" as const, label: "Report", icon: Siren },
     { id: "my-incidents" as const, label: "My Reports", icon: ClipboardList },
-    { id: "track" as const, label: "Tracking", icon: Search },
+    // Guest reporters have no "My Reports" page, so they track by code. Logged-in
+    // citizens see the same data in My Reports, so the Tracking tab is hidden for them.
+    ...(!user ? [{ id: "track" as const, label: "Tracking", icon: Search }] : []),
     { id: "safety" as const, label: "Safety", icon: ShieldCheck },
   ];
 
@@ -309,8 +408,34 @@ export default function CitizenPortalPage() {
           <span className="shrink-0 font-mono">{rainfallMm} mm</span>
         </div>
 
+        {advisories.length > 0 && (
+          <div className="space-y-2">
+            {advisories.map((adv) => {
+              const tone =
+                adv.severity === "Emergency"
+                  ? "bg-[#FEF2F2] dark:bg-[#FF5364]/15 border-[#FCA5A5] dark:border-[#FF5364]/50 text-[#991B1B] dark:text-[#FF8E99]"
+                  : adv.severity === "Warning"
+                  ? "bg-[#FFFBEB] dark:bg-[#F59E0B]/15 border-[#FCD34D] dark:border-[#F59E0B]/45 text-[#92400E] dark:text-[#F59E0B]"
+                  : "bg-[#F0FDFA] dark:bg-[#21C7B7]/12 border-[#99F6E4] dark:border-[#21C7B7]/40 text-[#0F766E] dark:text-[#21C7B7]";
+              return (
+                <div key={adv.advisory_id} className={`p-3 rounded-[8px] border ${tone}`}>
+                  <div className="flex items-center gap-2 text-[12.5px] font-bold">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span className="uppercase tracking-wide text-[10.5px]">{adv.severity} · Official Advisory</span>
+                    <span className="ml-auto text-[10px] font-normal opacity-80">
+                      {adv.zone_id === "all" ? "All zones" : adv.zone_id}
+                    </span>
+                  </div>
+                  <div className="text-[13px] font-bold mt-1">{adv.title}</div>
+                  <div className="text-[12px] mt-0.5 font-medium opacity-90">{adv.message}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Tablet / Desktop Top Tab Bar */}
-        <nav className="hidden md:grid grid-cols-5 gap-1.5 bg-[var(--bg-panel)] p-1.5 rounded-[10px] border border-[var(--border-hairline)]">
+        <nav className="hidden md:flex gap-1.5 bg-[var(--bg-panel)] p-1.5 rounded-[10px] border border-[var(--border-hairline)]">
           {NAV_TABS.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -319,7 +444,7 @@ export default function CitizenPortalPage() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-[7px] text-[12px] font-semibold transition-colors cursor-pointer ${
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-[7px] text-[12px] font-semibold transition-colors cursor-pointer ${
                   active
                     ? "bg-[var(--teal)] text-[var(--teal-fg)] font-bold"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
@@ -513,44 +638,78 @@ export default function CitizenPortalPage() {
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Report Received &amp; Sent to Municipality</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5 text-[12px]">
-                  <div className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
-                    <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">
-                      Incident ID
-                    </div>
-                    <div className="font-mono font-bold text-[var(--text-primary)]">
-                      {submittedReceipt.incident.incident_id}
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
-                    <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">
-                      Tracking Code
-                    </div>
-                    <div className="font-mono font-bold text-[var(--teal)]">
-                      {submittedReceipt.incident.tracking_code}
-                    </div>
-                  </div>
+                <div className={`p-2.5 rounded-[8px] border text-[12.5px] font-semibold ${HELP_TONE[helpStatus(submittedReceipt.incident.status).tone]}`}>
+                  {helpStatus(submittedReceipt.incident.status).label}
                 </div>
                 <p className="text-[12px] text-[var(--text-secondary)]">
-                  Your report is saved and appears in the Municipal Authority review queue. AI-assisted triage ran after submission (
-                  <strong>{submittedReceipt.incident.ai_category}</strong>,{" "}
-                  <strong>{submittedReceipt.incident.ai_urgency}</strong> urgency) to help municipal
-                  authorities prioritize review. Save your Incident ID and Tracking Code above to
-                  check live status anytime.
+                  AI-assisted triage ran after submission (<strong>{submittedReceipt.incident.ai_category}</strong>,{" "}
+                  <strong>{submittedReceipt.incident.ai_urgency}</strong> urgency) to help authorities prioritize review.
+                  {user
+                    ? " Follow live progress any time under My Reports."
+                    : " Save the tracking code below — it's how you check status as a guest."}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setTab(user ? "my-incidents" : "track")}
-                  className="text-[12.5px] font-bold text-[var(--teal)] underline cursor-pointer"
-                >
-                  View Status &amp; Timeline →
-                </button>
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => setTab("my-incidents")}
+                    className="text-[12.5px] font-bold text-[var(--teal)] underline cursor-pointer"
+                  >
+                    Open My Reports →
+                  </button>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5 text-[12px]">
+                      <div className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
+                        <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">Incident ID</div>
+                        <div className="font-mono font-bold text-[var(--text-primary)]">
+                          {submittedReceipt.incident.incident_id}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
+                        <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">Tracking Code</div>
+                        <div className="font-mono font-bold text-[var(--teal)]">
+                          {submittedReceipt.incident.tracking_code}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTab("track")}
+                      className="text-[12.5px] font-bold text-[var(--teal)] underline cursor-pointer"
+                    >
+                      View Status &amp; Timeline →
+                    </button>
+                  </>
+                )}
               </div>
             )}
 
             {submitError && (
               <div className="p-3 rounded-[8px] bg-[#FEF2F2] dark:bg-[#FF5364]/15 border border-[#FCA5A5] dark:border-[#FF5364]/45 text-[12.5px] text-[#991B1B] dark:text-[#FF8E99]">
                 {submitError}
+              </div>
+            )}
+
+            {queuedNotice && (
+              <div className="flex items-start gap-2 p-3 rounded-[8px] bg-[#FFFBEB] dark:bg-[#F59E0B]/15 border border-[#FCD34D] dark:border-[#F59E0B]/45 text-[12.5px] text-[#92400E] dark:text-[#F59E0B]">
+                <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{queuedNotice}</span>
+              </div>
+            )}
+
+            {queuedCount > 0 && (
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)]">
+                <span className="flex items-center gap-1.5">
+                  <WifiOff className="w-3.5 h-3.5 text-[#F59E0B]" />
+                  <b className="text-[var(--text-primary)]">{queuedCount}</b> report{queuedCount > 1 ? "s" : ""} queued on this device
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void flushQueue()}
+                  className="px-2.5 py-1 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[var(--text-primary)] font-semibold text-[11px] cursor-pointer"
+                >
+                  Retry now
+                </button>
               </div>
             )}
 
@@ -673,6 +832,59 @@ export default function CitizenPortalPage() {
                     <Plus className="w-4 h-4" />
                   </button>
                 </div>
+              </div>
+
+              {/* Reported Urgency */}
+              <div className="p-3.5 rounded-[10px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                    How urgent is this?
+                  </div>
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--teal)]">Select one</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {([
+                    { key: "Critical", color: "#FF5364", hint: "Life-threatening" },
+                    { key: "High", color: "#FF9B48", hint: "Serious, urgent" },
+                    { key: "Medium", color: "#E8C45A", hint: "Needs attention" },
+                    { key: "Low", color: "#37C98A", hint: "Minor / advisory" },
+                  ] as const).map((u) => {
+                    const active = reportedUrgency === u.key;
+                    return (
+                      <button
+                        key={u.key}
+                        type="button"
+                        onClick={() => setReportedUrgency(u.key)}
+                        className={`px-2 py-2 rounded-[8px] border text-left transition-colors ${
+                          active
+                            ? "border-transparent"
+                            : "bg-[var(--bg-panel)] border-[var(--border-hairline)] hover:border-[var(--border-active)]"
+                        }`}
+                        style={active ? { backgroundColor: `${u.color}22`, borderColor: u.color } : undefined}
+                      >
+                        <span className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--text-primary)]">
+                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: u.color }} />
+                          {u.key}
+                        </span>
+                        <span className="block text-[10.5px] text-[var(--text-muted)] mt-0.5">{u.hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {reportedUrgency === "Critical" && (
+                  <div className="flex items-start gap-2 p-2.5 rounded-[8px] bg-[#FF5364]/10 border border-[#FF5364]/40">
+                    <AlertTriangle className="w-4 h-4 text-[#FF5364] shrink-0 mt-0.5" />
+                    <p className="text-[11.5px] text-[var(--text-secondary)] leading-snug">
+                      <b className="text-[#FF5364]">Considering everyone&apos;s safety, choose Critical only for genuine
+                      life-threatening emergencies</b> (people trapped, rapidly rising water, or a medical crisis).
+                      Reserving it for real emergencies helps responders reach those truly in danger first.
+                    </p>
+                  </div>
+                )}
+                <p className="text-[10.5px] text-[var(--text-muted)]">
+                  Your reported urgency is shared with municipal authorities to guide review. Final priority is set by
+                  their assessment (AI-assisted triage + human operator).
+                </p>
               </div>
 
               {/* Situation Details */}
@@ -819,11 +1031,18 @@ export default function CitizenPortalPage() {
 
                       <p className="text-[13px] text-[var(--text-primary)]">{inc.description}</p>
 
-                      {inc.assigned_team_id && (
-                        <div className="text-[12px] text-[var(--teal)] font-semibold">
-                          Assigned Team: {inc.assigned_team_id}
-                        </div>
-                      )}
+                      <div className={`p-2.5 rounded-[8px] border space-y-2 ${HELP_TONE[helpStatus(inc.status).tone]}`}>
+                        <div className="text-[12.5px] font-semibold">{helpStatus(inc.status).label}</div>
+                        <StatusStepper status={inc.status} />
+                        {inc.assigned_team && (
+                          <div className="text-[11px] pt-0.5 border-t border-current/15">
+                            Dispatched unit: <b>{inc.assigned_team.team_name}</b> ({inc.assigned_team.specialty})
+                            {inc.assigned_team.distance_km != null && (
+                              <> · ~{inc.assigned_team.distance_km.toFixed(1)} km from its base</>
+                            )}
+                          </div>
+                        )}
+                      </div>
 
                       <button
                         type="button"
@@ -925,6 +1144,19 @@ export default function CitizenPortalPage() {
                   >
                     {trackResult.incident.status}
                   </span>
+                </div>
+
+                <div className={`p-2.5 rounded-[8px] border space-y-2 ${HELP_TONE[helpStatus(trackResult.incident.status).tone]}`}>
+                  <div className="text-[12.5px] font-semibold">{helpStatus(trackResult.incident.status).label}</div>
+                  <StatusStepper status={trackResult.incident.status} />
+                  {trackResult.incident.assigned_team && (
+                    <div className="text-[11px] pt-0.5 border-t border-current/15">
+                      Dispatched unit: <b>{trackResult.incident.assigned_team.team_name}</b> ({trackResult.incident.assigned_team.specialty})
+                      {trackResult.incident.assigned_team.distance_km != null && (
+                        <> · ~{trackResult.incident.assigned_team.distance_km.toFixed(1)} km from its base</>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5 border-t border-[var(--border-hairline)] pt-2.5">

@@ -344,3 +344,103 @@ def recommend_team(
         "alternatives": alternatives,
         "available_team_count": len(available_teams),
     }
+
+
+# ---------------------------------------------------------------------------
+# Multi-Incident Dispatch Allocation (command-center optimizer)
+# ---------------------------------------------------------------------------
+
+def allocate_teams(
+    incidents: List[Dict[str, Any]],
+    teams: List[Dict[str, Any]],
+    zone_coords: Optional[Dict[str, Tuple[float, float]]] = None,
+) -> Dict[str, Any]:
+    """
+    Produce an explainable dispatch PLAN across many open incidents competing for a
+    limited pool of available teams — the core allocation problem a flood command
+    centre faces during a mass event.
+
+    Greedy, priority-first allocation: incidents are served in descending priority;
+    each is matched to the best still-available team (specialty + proximity, reusing
+    the single-incident scorer). When teams run out, remaining incidents are returned
+    as `unassigned` so the operator can escalate. Operators still approve each
+    dispatch (human-in-the-loop) — this recommends an ordering, it does not auto-dispatch.
+
+    Returns:
+        {
+          "plan": [ { incident_id, priority_score, zone_id, ai_category,
+                      recommended_team, match_score, distance_km, reason } ... ],
+          "unassigned": [ { incident_id, priority_score, reason } ... ],
+          "available_team_count": int,
+          "open_incident_count": int,
+          "assigned_count": int,
+        }
+    """
+    available = [t for t in teams if t.get("status") == "Available"]
+    # Highest priority first; tie-break oldest first (created_at ascending if present).
+    ordered = sorted(
+        incidents,
+        key=lambda i: (-float(i.get("priority_score", 0) or 0), str(i.get("created_at", ""))),
+    )
+
+    remaining = list(available)
+    plan: List[Dict[str, Any]] = []
+    unassigned: List[Dict[str, Any]] = []
+
+    for inc in ordered:
+        category = inc.get("ai_category") or inc.get("reported_category") or "Other"
+        inc_zone = inc.get("zone_id", "")
+        inc_lat = inc.get("latitude")
+        inc_lon = inc.get("longitude")
+        if (inc_lat is None or inc_lon is None) and zone_coords and inc_zone in zone_coords:
+            inc_lat, inc_lon = zone_coords[inc_zone]
+
+        if not remaining:
+            unassigned.append({
+                "incident_id": inc.get("incident_id"),
+                "priority_score": inc.get("priority_score", 0),
+                "zone_id": inc_zone,
+                "ai_category": category,
+                "reason": "No available team remaining — escalate / request mutual aid.",
+            })
+            continue
+
+        best = None
+        best_score = -1.0
+        best_meta = None
+        for team in remaining:
+            spec_score, spec_reason = _specialty_match_score(category, team.get("specialty", ""))
+            t_lat = team.get("latitude", 17.385)
+            t_lon = team.get("longitude", 78.4867)
+            if inc_lat is not None and inc_lon is not None:
+                dist_km = haversine_distance(inc_lat, inc_lon, t_lat, t_lon)
+                dist_score = max(0.0, 50.0 - (dist_km * 4.0))
+            else:
+                dist_km = 5.0
+                dist_score = 25.0
+            total = spec_score + dist_score
+            if total > best_score:
+                best_score = total
+                best = team
+                best_meta = (round(dist_km, 2), spec_reason)
+
+        remaining.remove(best)
+        plan.append({
+            "incident_id": inc.get("incident_id"),
+            "priority_score": inc.get("priority_score", 0),
+            "priority_band": classify_priority(float(inc.get("priority_score", 0) or 0)),
+            "zone_id": inc_zone,
+            "ai_category": category,
+            "recommended_team": best,
+            "match_score": round(best_score, 1),
+            "distance_km": best_meta[0],
+            "reason": f"{best_meta[1]} ({best_meta[0]} km).",
+        })
+
+    return {
+        "plan": plan,
+        "unassigned": unassigned,
+        "available_team_count": len(available),
+        "open_incident_count": len(ordered),
+        "assigned_count": len(plan),
+    }

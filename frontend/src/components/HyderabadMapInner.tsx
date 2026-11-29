@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { MapContainer, TileLayer, CircleMarker, Marker, Popup, Tooltip } from "react-leaflet";
+import { MapContainer, TileLayer, GeoJSON, CircleMarker, Marker, Popup, Tooltip } from "react-leaflet";
+import type { GeoJsonObject } from "geojson";
 import L from "leaflet";
 import { getApiBase } from "@/lib/api";
 import type { EvaluatedZone, Incident, ResponseTeam } from "@/lib/types";
@@ -52,6 +53,11 @@ export default function HyderabadMapInner({
 
   const [radarUrl, setRadarUrl] = useState<string | null>(null);
   const [showRadar, setShowRadar] = useState(false);
+  // Offline-first: the local schematic is always drawn; real OSM street tiles
+  // are opt-in (they require internet). This guarantees the map never renders
+  // blank during an offline demonstration.
+  const [showTiles, setShowTiles] = useState(false);
+  const [context, setContext] = useState<GeoJsonObject | null>(null);
 
   useEffect(() => {
     fetch(`${getApiBase()}/api/geo/radar`)
@@ -66,6 +72,24 @@ export default function HyderabadMapInner({
       });
   }, []);
 
+  useEffect(() => {
+    // Local, offline-safe geographic context (served from /public).
+    fetch("/hyderabad_context.geojson")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data && setContext(data))
+      .catch(() => {
+        // non-fatal — markers still render without the schematic
+      });
+  }, []);
+
+  const contextStyle = (feature?: { properties?: { kind?: string } }) => {
+    const kind = feature?.properties?.kind;
+    if (kind === "river") return { color: "#2f7fb5", weight: 2.5, opacity: 0.85 };
+    if (kind === "lake") return { color: "#2f7fb5", weight: 1, fillColor: "#1f5f87", fillOpacity: 0.55 };
+    // city outline
+    return { color: "#24465F", weight: 1.5, fillColor: "#122431", fillOpacity: 0.55, dashArray: "4 3" };
+  };
+
   const openIncidents = incidents.filter((i) => i.status !== "Resolved");
 
   return (
@@ -73,29 +97,57 @@ export default function HyderabadMapInner({
       className="fiq-dark-map relative rounded-[4px] overflow-hidden border border-[#1E384D]"
       style={{ height }}
     >
-      {radarUrl && (
+      <div className="absolute top-2.5 right-2.5 z-[400] flex gap-1.5">
         <button
           type="button"
-          onClick={() => setShowRadar((prev) => !prev)}
-          className={`absolute top-2.5 right-2.5 z-[400] px-2.5 py-1 rounded-[4px] text-[10.5px] font-bold border transition-colors ${
-            showRadar
+          onClick={() => setShowTiles((prev) => !prev)}
+          className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-bold border transition-colors ${
+            showTiles
               ? "bg-[#21C7B7] text-[#09131D] border-[#21C7B7]"
               : "bg-[#0D1C28]/90 text-[#F0F5F8] border-[#24465F] hover:border-[#21C7B7]"
           }`}
+          title="Street map tiles require internet. The schematic works offline."
         >
-          {showRadar ? "Radar Imagery: ON" : "Radar Imagery (RainViewer)"}
+          {showTiles ? "Street Map: ON" : "Street Map (needs internet)"}
         </button>
+        {radarUrl && (
+          <button
+            type="button"
+            onClick={() => setShowRadar((prev) => !prev)}
+            className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-bold border transition-colors ${
+              showRadar
+                ? "bg-[#21C7B7] text-[#09131D] border-[#21C7B7]"
+                : "bg-[#0D1C28]/90 text-[#F0F5F8] border-[#24465F] hover:border-[#21C7B7]"
+            }`}
+          >
+            {showRadar ? "Radar Imagery: ON" : "Radar Imagery (RainViewer)"}
+          </button>
+        )}
+      </div>
+      {!showTiles && (
+        <div className="absolute bottom-2 left-2.5 z-[400] px-2 py-0.5 rounded-[4px] text-[9.5px] font-semibold bg-[#0D1C28]/85 text-[#91A5B3] border border-[#24465F]">
+          Offline schematic — approximate geography
+        </div>
       )}
       <MapContainer
         center={[17.415, 78.46]}
         zoom={11}
-        style={{ height: "100%", width: "100%" }}
+        style={{ height: "100%", width: "100%", background: "#09131D" }}
         scrollWheelZoom={false}
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        {showTiles && (
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+        )}
+        {context && (
+          <GeoJSON
+            key="hyd-context"
+            data={context}
+            style={contextStyle as never}
+          />
+        )}
         {showRadar && radarUrl && (
           <TileLayer
             attribution='<a href="https://www.rainviewer.com" target="_blank" rel="noreferrer">Weather data by RainViewer</a>'
@@ -119,9 +171,15 @@ export default function HyderabadMapInner({
                 fillOpacity: 0.32,
               }}
             >
-              <Tooltip>
-                {z.zone_name} — {z.risk_level} ({z.risk_score.toFixed(0)}/100)
-              </Tooltip>
+              {showTiles ? (
+                <Tooltip>
+                  {z.zone_name} — {z.risk_level} ({z.risk_score.toFixed(0)}/100)
+                </Tooltip>
+              ) : (
+                <Tooltip permanent direction="top" offset={[0, -6]} className="fiq-zone-label">
+                  {z.zone_name}
+                </Tooltip>
+              )}
               <Popup>
                 <div style={{ fontFamily: "Inter, sans-serif", fontSize: 12, color: "#102530", minWidth: 195 }}>
                   <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>{z.zone_name}</div>

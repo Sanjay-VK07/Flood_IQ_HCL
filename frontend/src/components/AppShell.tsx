@@ -97,6 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const presets = [
+    { mm: 5, label: "5mm Drizzle" },
     { mm: 20, label: "20mm Light" },
     { mm: 50, label: "50mm Monsoon" },
     { mm: 100, label: "100mm Cloudburst" },
@@ -295,7 +296,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setDraftMm(rainfallMm);
                     setCustomOpen((prev) => !prev);
                   }}
-                  className={`h-7 px-2 rounded-[5px] text-[11px] font-semibold border transition-colors inline-flex items-center gap-1 cursor-pointer ${!isSim || ![20, 50, 100].includes(rainfallMm)
+                  className={`h-7 px-2 rounded-[5px] text-[11px] font-semibold border transition-colors inline-flex items-center gap-1 cursor-pointer ${!isSim || ![5, 20, 50, 100].includes(rainfallMm)
                     ? "bg-[var(--teal)] text-[var(--teal-fg)] border-[var(--teal)] font-bold"
                     : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--teal)] hover:text-[var(--text-primary)]"
                     }`}
@@ -304,7 +305,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span>
                     {!isSim
                       ? "Weather Data"
-                      : ![20, 50, 100].includes(rainfallMm)
+                      : ![5, 20, 50, 100].includes(rainfallMm)
                         ? `Custom (${rainfallMm}mm)`
                         : "Custom"}
                   </span>

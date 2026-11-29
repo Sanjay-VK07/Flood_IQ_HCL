@@ -223,6 +223,35 @@ def get_ai_status() -> Dict[str, Any]:
 # Deterministic Rule-Based Fallback
 # ---------------------------------------------------------------------------
 
+# Negation cues: if one of these appears immediately before a keyword, the
+# keyword is treated as NOT present (e.g. "no elderly", "nobody trapped",
+# "no vehicles are stuck"). This prevents fallback false positives.
+_NEGATION_CUES = (
+    "no ", "not ", "n't ", "without", "nobody", "no one", "no-one",
+    "none", "zero ", "free of", "no sign", "absence of",
+    "aren't", "isn't", "wasn't", "weren't",
+)
+
+
+def _mentioned(text: str, keywords: list[str], window: int = 24) -> bool:
+    """
+    Return True if any keyword occurs in `text` WITHOUT a negation cue in the
+    `window` characters immediately preceding it. All occurrences are checked,
+    so a negated mention elsewhere does not mask a genuine one.
+    """
+    for kw in keywords:
+        start = 0
+        while True:
+            i = text.find(kw, start)
+            if i == -1:
+                break
+            pre = text[max(0, i - window):i]
+            if not any(cue in pre for cue in _NEGATION_CUES):
+                return True
+            start = i + len(kw)
+    return False
+
+
 def _fallback_triage(
     description: str,
     zone_name: str,
@@ -231,44 +260,36 @@ def _fallback_triage(
 ) -> Dict[str, Any]:
     """
     Deterministic rule-based triage when Groq API is unavailable, unconfigured, or rate-limited.
+    Keyword detection is negation-aware (see `_mentioned`).
     """
     text = f"{description} {location_text}".lower()
 
     vulnerable_group = "None reported"
     vulnerable_flag = False
-    if any(k in text for k in ["elderly", "old age", "senior", "grandfather", "grandmother", "aged"]):
+    if _mentioned(text, ["elderly", "old age", "senior", "grandfather", "grandmother", "aged"]):
         vulnerable_group = "Elderly people"
         vulnerable_flag = True
-    elif any(k in text for k in ["child", "children", "baby", "infant", "toddler", "kid"]):
+    elif _mentioned(text, ["child", "children", "baby", "infant", "toddler", "kid"]):
         vulnerable_group = "Children"
         vulnerable_flag = True
-    elif any(k in text for k in ["disabled", "handicap", "wheelchair", "bedridden", "blind"]):
+    elif _mentioned(text, ["disabled", "handicap", "wheelchair", "bedridden", "blind"]):
         vulnerable_group = "People with disabilities"
         vulnerable_flag = True
-    elif any(k in text for k in ["pregnant", "expecting mother"]):
+    elif _mentioned(text, ["pregnant", "expecting mother"]):
         vulnerable_group = "Pregnant women"
         vulnerable_flag = True
 
-    negations = [
-        "not stranded", "no one is stranded", "no residents stranded", "no one stranded",
-        "not trapped", "no one is trapped", "no trapped", "not stuck", "no vehicles are stuck",
-        "no one stuck",
-    ]
-    is_negated = any(neg in text for neg in negations)
+    stranded = _mentioned(text, [
+        "stranded", "trapped", "stuck", "surrounded", "roof", "first floor",
+        "second floor", "terrace", "cut off", "marooned", "cannot exit", "can't exit",
+    ])
 
-    stranded = False
-    if not is_negated:
-        stranded = any(k in text for k in [
-            "stranded", "trapped", "stuck", "surrounded", "roof", "first floor",
-            "second floor", "terrace", "cut off", "marooned", "cannot exit", "can't exit",
-        ])
-
-    unable_to_evacuate = stranded or (not is_negated and any(k in text for k in [
+    unable_to_evacuate = stranded or _mentioned(text, [
         "cannot leave", "unable to leave", "unable to evacuate", "no way out",
         "doors blocked", "stairs submerged", "waist deep", "chest deep",
-    ]))
+    ])
 
-    immediate_hazard = any(k in text for k in [
+    immediate_hazard = _mentioned(text, [
         "water rising", "rising water", "surging", "water levels are continuing to rise",
         "rapidly rising", "current is strong", "electric", "live wire", "short circuit",
         "wall collapsed", "collapse", "gas leak",
@@ -289,7 +310,7 @@ def _fallback_triage(
         elif "family" in text:
             count = 4
 
-    medical_emergency = any(k in text for k in [
+    medical_emergency = _mentioned(text, [
         "medical", "doctor", "ambulance", "heart", "oxygen", "unconscious", "injury", "injured", "bleeding",
     ])
 
