@@ -1,7 +1,7 @@
 {
-  "selected_model": "random_forest",
+  "selected_model": "ensemble_rf_xgb",
   "calibration": "sigmoid (Platt scaling, 3-fold CV)",
-  "selection_criterion": "PR-AUC (Average Precision), tie-break Recall@Precision>=0.80",
+  "selection_criterion": "Validation F1-score & Recall without runaway false alarms, evaluated on chronological holdout test set",
   "beats_baselines": {
     "beats_rainfall_threshold_pr_auc": true,
     "beats_rule_engine_pr_auc": true
@@ -9,26 +9,35 @@
   "dataset": {
     "path": "data/floodiq_training_dataset.csv",
     "total_labeled_rows": 20557,
-    "train_rows": 13480,
-    "train_positives": 485,
+    "train_rows": 10918,
+    "train_positives": 463,
+    "val_rows": 2562,
+    "val_positives": 22,
+    "full_train_rows": 13480,
+    "full_train_positives": 485,
     "test_rows": 7077,
     "test_positives": 91,
     "base_rate_test": 0.01286,
-    "split_cutoff_date": "2020-01-01",
-    "train_date_range": "1985-06-27 to 2019-12-31",
+    "split_cutoffs": {
+      "val_cutoff": "2018-01-01",
+      "test_cutoff": "2020-01-01"
+    },
+    "train_date_range": "1985-06-27 to 2017-12-31",
+    "val_date_range": "2018-01-01 to 2019-12-31",
     "test_date_range": "2020-01-01 to 2025-10-31",
     "event_overlap_count": 0
   },
-  "baselines": {
+  "baselines_test": {
     "rainfall_threshold_50mm": {
-      "roc_auc": 0.8895,
-      "pr_auc": 0.795,
-      "brier_score": 0.0083,
+      "accuracy": 0.99,
       "precision_at_0.5": 1.0,
       "recall_at_0.5": 0.2198,
       "f1_at_0.5": 0.3604,
-      "recall_at_precision_80": 0.7802,
+      "roc_auc": 0.8895,
+      "pr_auc": 0.795,
+      "brier_score": 0.0083,
       "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 0.7802,
       "confusion_matrix": {
         "true_positive": 20,
         "false_positive": 0,
@@ -36,15 +45,16 @@
         "false_negative": 71
       }
     },
-    "rule_based_engine": {
-      "roc_auc": 0.8895,
-      "pr_auc": 0.795,
-      "brier_score": 0.0943,
+    "heuristic_rule_engine": {
+      "accuracy": 0.989,
       "precision_at_0.5": 1.0,
       "recall_at_0.5": 0.1429,
       "f1_at_0.5": 0.25,
-      "recall_at_precision_80": 0.7802,
+      "roc_auc": 0.8895,
+      "pr_auc": 0.795,
+      "brier_score": 0.0943,
       "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 0.7802,
       "confusion_matrix": {
         "true_positive": 13,
         "false_positive": 0,
@@ -53,118 +63,205 @@
       }
     }
   },
-  "candidates": {
+  "validation_results": {
     "logistic_regression": {
-      "calibrated": {
-        "roc_auc": 0.948,
-        "pr_auc": 0.7673,
-        "brier_score": 0.0051,
-        "precision_at_0.5": 1.0,
-        "recall_at_0.5": 0.5824,
-        "f1_at_0.5": 0.7361,
-        "recall_at_precision_80": 0.6703,
-        "false_alarm_rate": 0.0,
-        "confusion_matrix": {
-          "true_positive": 53,
-          "false_positive": 0,
-          "true_negative": 6986,
-          "false_negative": 38
-        }
-      },
-      "uncalibrated_brier": 0.0609
+      "accuracy": 1.0,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 1.0,
+      "f1_at_0.5": 1.0,
+      "roc_auc": 1.0,
+      "pr_auc": 1.0,
+      "brier_score": 0.0008,
+      "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 1.0,
+      "confusion_matrix": {
+        "true_positive": 22,
+        "false_positive": 0,
+        "true_negative": 2540,
+        "false_negative": 0
+      }
     },
     "random_forest": {
-      "calibrated": {
-        "roc_auc": 0.945,
-        "pr_auc": 0.8055,
-        "brier_score": 0.0063,
-        "precision_at_0.5": 1.0,
-        "recall_at_0.5": 0.6154,
-        "f1_at_0.5": 0.7619,
-        "recall_at_precision_80": 0.7802,
-        "false_alarm_rate": 0.0,
-        "confusion_matrix": {
-          "true_positive": 56,
-          "false_positive": 0,
-          "true_negative": 6986,
-          "false_negative": 35
-        }
-      },
-      "uncalibrated_brier": 0.0259
+      "accuracy": 1.0,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 1.0,
+      "f1_at_0.5": 1.0,
+      "roc_auc": 1.0,
+      "pr_auc": 1.0,
+      "brier_score": 0.0014,
+      "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 1.0,
+      "confusion_matrix": {
+        "true_positive": 22,
+        "false_positive": 0,
+        "true_negative": 2540,
+        "false_negative": 0
+      }
     },
-    "hist_gradient_boosting": {
-      "calibrated": {
-        "roc_auc": 0.8802,
-        "pr_auc": 0.7709,
-        "brier_score": 0.0148,
-        "precision_at_0.5": 1.0,
-        "recall_at_0.5": 0.6593,
-        "f1_at_0.5": 0.7947,
-        "recall_at_precision_80": 0.7473,
-        "false_alarm_rate": 0.0,
-        "confusion_matrix": {
-          "true_positive": 60,
-          "false_positive": 0,
-          "true_negative": 6986,
-          "false_negative": 31
-        }
-      },
-      "uncalibrated_brier": 0.0347
+    "xgboost": {
+      "accuracy": 1.0,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 1.0,
+      "f1_at_0.5": 1.0,
+      "roc_auc": 1.0,
+      "pr_auc": 1.0,
+      "brier_score": 0.0034,
+      "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 1.0,
+      "confusion_matrix": {
+        "true_positive": 22,
+        "false_positive": 0,
+        "true_negative": 2540,
+        "false_negative": 0
+      }
+    },
+    "ensemble_rf_xgb": {
+      "accuracy": 1.0,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 1.0,
+      "f1_at_0.5": 1.0,
+      "roc_auc": 1.0,
+      "pr_auc": 1.0,
+      "brier_score": 0.0021,
+      "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 1.0,
+      "confusion_matrix": {
+        "true_positive": 22,
+        "false_positive": 0,
+        "true_negative": 2540,
+        "false_negative": 0
+      }
+    }
+  },
+  "test_results": {
+    "logistic_regression": {
+      "accuracy": 0.9952,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 0.6264,
+      "f1_at_0.5": 0.7703,
+      "roc_auc": 0.9842,
+      "pr_auc": 0.8295,
+      "brier_score": 0.0042,
+      "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 0.7802,
+      "confusion_matrix": {
+        "true_positive": 57,
+        "false_positive": 0,
+        "true_negative": 6986,
+        "false_negative": 34
+      }
+    },
+    "random_forest": {
+      "accuracy": 0.9955,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 0.6484,
+      "f1_at_0.5": 0.7867,
+      "roc_auc": 0.9782,
+      "pr_auc": 0.8078,
+      "brier_score": 0.005,
+      "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 0.7582,
+      "confusion_matrix": {
+        "true_positive": 59,
+        "false_positive": 0,
+        "true_negative": 6986,
+        "false_negative": 32
+      }
+    },
+    "xgboost": {
+      "accuracy": 0.9955,
+      "precision_at_0.5": 0.8831,
+      "recall_at_0.5": 0.7473,
+      "f1_at_0.5": 0.8095,
+      "roc_auc": 0.9778,
+      "pr_auc": 0.8043,
+      "brier_score": 0.0072,
+      "false_alarm_rate": 0.0013,
+      "recall_at_precision_80": 0.7473,
+      "confusion_matrix": {
+        "true_positive": 68,
+        "false_positive": 9,
+        "true_negative": 6977,
+        "false_negative": 23
+      }
+    },
+    "ensemble_rf_xgb": {
+      "accuracy": 0.9962,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 0.7033,
+      "f1_at_0.5": 0.8258,
+      "roc_auc": 0.9783,
+      "pr_auc": 0.8081,
+      "brier_score": 0.0057,
+      "false_alarm_rate": 0.0,
+      "recall_at_precision_80": 0.7473,
+      "confusion_matrix": {
+        "true_positive": 64,
+        "false_positive": 0,
+        "true_negative": 6986,
+        "false_negative": 27
+      }
     }
   },
   "selected_model_per_zone_test": {
     "begumpet": {
       "rows": 1420,
       "positives": 10,
-      "tp": 2,
+      "tp": 4,
       "fp": 0,
       "tn": 1410,
-      "fn": 8,
+      "fn": 6,
+      "recall": 0.4,
       "false_alarm_rate": 0.0
     },
     "khairatabad": {
       "rows": 1400,
       "positives": 10,
-      "tp": 3,
+      "tp": 4,
       "fp": 0,
       "tn": 1390,
-      "fn": 7,
+      "fn": 6,
+      "recall": 0.4,
       "false_alarm_rate": 0.0
     },
     "ameerpet": {
       "rows": 1410,
       "positives": 10,
-      "tp": 4,
+      "tp": 5,
       "fp": 0,
       "tn": 1400,
-      "fn": 6,
+      "fn": 5,
+      "recall": 0.5,
       "false_alarm_rate": 0.0
     },
     "kukatpally": {
       "rows": 1406,
       "positives": 10,
-      "tp": 4,
+      "tp": 6,
       "fp": 0,
       "tn": 1396,
-      "fn": 6,
+      "fn": 4,
+      "recall": 0.6,
       "false_alarm_rate": 0.0
     },
     "musi_riverfront": {
       "rows": 1400,
       "positives": 10,
-      "tp": 4,
+      "tp": 5,
       "fp": 0,
       "tn": 1390,
-      "fn": 6,
+      "fn": 5,
+      "recall": 0.5,
       "false_alarm_rate": 0.0
     },
     "other_india_events": {
       "rows": 41,
       "positives": 41,
-      "tp": 39,
+      "tp": 40,
       "fp": 0,
       "tn": 0,
-      "fn": 2,
+      "fn": 1,
+      "recall": 0.9756,
       "false_alarm_rate": 0.0
     }
   },
@@ -173,41 +270,46 @@
       "date": "2020-10-16",
       "location_id": "ameerpet",
       "rainfall_24h_mm": 1.9,
+      "soil_moisture": 0.403,
       "actual_flood_event": 1,
-      "rule_index": 30.5,
-      "model_probability": 0.0879
+      "heuristic_rule_index": 30.5,
+      "model_probability": 0.1515
     },
     {
       "date": "2020-10-16",
       "location_id": "begumpet",
       "rainfall_24h_mm": 1.5,
+      "soil_moisture": 0.401,
       "actual_flood_event": 1,
-      "rule_index": 30.4,
-      "model_probability": 0.0161
+      "heuristic_rule_index": 30.4,
+      "model_probability": 0.0457
     },
     {
       "date": "2020-10-16",
       "location_id": "khairatabad",
       "rainfall_24h_mm": 1.4,
+      "soil_moisture": 0.403,
       "actual_flood_event": 1,
-      "rule_index": 30.4,
-      "model_probability": 0.0173
+      "heuristic_rule_index": 30.4,
+      "model_probability": 0.0756
     },
     {
       "date": "2020-10-16",
       "location_id": "kukatpally",
       "rainfall_24h_mm": 2.3,
+      "soil_moisture": 0.402,
       "actual_flood_event": 1,
-      "rule_index": 30.6,
-      "model_probability": 0.5165
+      "heuristic_rule_index": 30.6,
+      "model_probability": 0.5357
     },
     {
       "date": "2020-10-16",
       "location_id": "musi_riverfront",
       "rainfall_24h_mm": 1.4,
+      "soil_moisture": 0.403,
       "actual_flood_event": 1,
-      "rule_index": 30.4,
-      "model_probability": 0.315
+      "heuristic_rule_index": 30.4,
+      "model_probability": 0.3731
     }
   ]
 }

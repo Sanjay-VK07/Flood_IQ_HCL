@@ -181,6 +181,24 @@ CREATE TABLE IF NOT EXISTS preparedness_actions (
     completed_by    TEXT DEFAULT NULL,
     completed_at    TEXT DEFAULT NULL
 );
+
+CREATE TABLE IF NOT EXISTS prediction_history (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    zone_id              TEXT NOT NULL REFERENCES zones(zone_id),
+    model_name           TEXT NOT NULL,
+    forecast_horizon     TEXT NOT NULL,
+    flood_probability    REAL NOT NULL,
+    risk_category        TEXT NOT NULL CHECK(risk_category IN ('Low', 'Moderate', 'High', 'Critical')),
+    rainfall_1h          REAL,
+    rainfall_3h          REAL,
+    rainfall_6h          REAL,
+    rainfall_24h         REAL,
+    rainfall_72h         REAL,
+    soil_moisture        REAL,
+    elevation_m          REAL,
+    contributing_factors TEXT,
+    created_at           TEXT NOT NULL
+);
 """
 
 
@@ -1149,3 +1167,98 @@ def _generate_tracking_code() -> str:
 def _generate_update_id() -> str:
     """Generate a unique update ID."""
     return f"UPD-{uuid.uuid4().hex[:10].upper()}"
+
+
+# ---------------------------------------------------------------------------
+# Flood Prediction History Persistence
+# ---------------------------------------------------------------------------
+
+def record_prediction(
+    zone_id: str,
+    model_name: str,
+    forecast_horizon: str,
+    flood_probability: float,
+    risk_category: str,
+    rainfall_1h: Optional[float] = None,
+    rainfall_3h: Optional[float] = None,
+    rainfall_6h: Optional[float] = None,
+    rainfall_24h: Optional[float] = None,
+    rainfall_72h: Optional[float] = None,
+    soil_moisture: Optional[float] = None,
+    elevation_m: Optional[float] = None,
+    contributing_factors: Optional[List[str]] = None,
+    db_path: Optional[str] = None,
+) -> int:
+    """Persist an ML flood prediction with SHAP factors for historical tracking and audit."""
+    conn = _get_connection(db_path)
+    try:
+        factors_json = json.dumps(contributing_factors or [])
+        cur = conn.execute(
+            """
+            INSERT INTO prediction_history (
+                zone_id, model_name, forecast_horizon, flood_probability, risk_category,
+                rainfall_1h, rainfall_3h, rainfall_6h, rainfall_24h, rainfall_72h,
+                soil_moisture, elevation_m, contributing_factors, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                zone_id,
+                model_name,
+                forecast_horizon,
+                round(float(flood_probability), 4),
+                risk_category,
+                rainfall_1h,
+                rainfall_3h,
+                rainfall_6h,
+                rainfall_24h,
+                rainfall_72h,
+                soil_moisture,
+                elevation_m,
+                factors_json,
+                _now_iso(),
+            ),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def get_prediction_history(
+    zone_id: Optional[str] = None,
+    limit: int = 50,
+    db_path: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Retrieve historical zone-level predictions."""
+    conn = _get_connection(db_path)
+    try:
+        if zone_id:
+            rows = conn.execute(
+                """
+                SELECT * FROM prediction_history
+                WHERE zone_id = ?
+                ORDER BY created_at DESC LIMIT ?
+                """,
+                (zone_id, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT * FROM prediction_history
+                ORDER BY created_at DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+
+        results = []
+        for r in rows:
+            d = dict(r)
+            if d.get("contributing_factors"):
+                try:
+                    d["contributing_factors"] = json.loads(d["contributing_factors"])
+                except Exception:
+                    pass
+            results.append(d)
+        return results
+    finally:
+        conn.close()
