@@ -30,13 +30,24 @@ import type {
   PredictionHistoryRecord,
 } from "./types";
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL === "same-origin"
+    ? ""
+    : process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) {
-    return process.env.NEXT_PUBLIC_API_URL;
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured === "same-origin") {
+    return "";
+  }
+  if (configured) {
+    return configured;
   }
   if (typeof window !== "undefined" && window.location?.hostname) {
+    // Behind standard HTTP/HTTPS ports (e.g. Render / reverse proxy), use same-origin
+    if (window.location.port === "" || window.location.port === "80" || window.location.port === "443") {
+      return "";
+    }
     return `${window.location.protocol}//${window.location.hostname}:8000`;
   }
   return API_BASE;

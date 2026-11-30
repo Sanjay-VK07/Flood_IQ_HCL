@@ -19,7 +19,7 @@ from typing import Any, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from ai_engine import (
@@ -424,6 +424,38 @@ def _ensure_incident_access(inc: dict[str, Any], user: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
+FRONTEND_OUT_DIR = Path(__file__).resolve().parent / "frontend_out"
+
+
+def _resolve_frontend_file(rel_path: str) -> Optional[Path]:
+    """Resolve a static-exported Next.js file safely inside FRONTEND_OUT_DIR."""
+    if not FRONTEND_OUT_DIR.is_dir():
+        return None
+    base = FRONTEND_OUT_DIR.resolve()
+    rel = rel_path.strip("/")
+    if not rel:
+        index = base / "index.html"
+        return index if index.is_file() else None
+    for candidate in (base / rel, base / f"{rel}.html", base / rel / "index.html"):
+        resolved = candidate.resolve()
+        if resolved.is_relative_to(base) and resolved.is_file():
+            return resolved
+    return None
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    index = _resolve_frontend_file("")
+    if index is not None:
+        return FileResponse(index)
+    return JSONResponse({
+        "status": "ok",
+        "service": "floodiq-api",
+        "health": "/health",
+        "docs": "/docs",
+    })
+
 
 @app.get("/health")
 def health_check() -> dict[str, Any]:
@@ -1869,3 +1901,20 @@ def api_voice_intake(
         for r in rows[:limit]
     ]
     return {"count": len(rows), "reports": reports}
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def serve_frontend_spa(full_path: str):
+    """Serve static-exported Next.js frontend routes when frontend_out/ is bundled."""
+    if full_path == "api" or full_path.startswith("api/") or not FRONTEND_OUT_DIR.is_dir():
+        raise HTTPException(status_code=404, detail="Not Found")
+    resolved = _resolve_frontend_file(full_path)
+    if resolved is not None:
+        return FileResponse(resolved)
+    not_found = FRONTEND_OUT_DIR.resolve() / "404.html"
+    if not_found.is_file():
+        return FileResponse(not_found, status_code=404)
+    index = FRONTEND_OUT_DIR.resolve() / "index.html"
+    if index.is_file():
+        return FileResponse(index)
+    raise HTTPException(status_code=404, detail="Not Found")

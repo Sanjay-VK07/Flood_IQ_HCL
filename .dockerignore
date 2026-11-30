@@ -8,7 +8,11 @@ __pycache__/
 .gitignore
 .claude/
 tests/
-frontend/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env*
+frontend_out/
 release/
 FloodIQ_Dataset_Submission/
 FloodIQ_Dataset_Submission.zip

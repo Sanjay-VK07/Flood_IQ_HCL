@@ -36,6 +36,8 @@ from config import (
 def _get_connection(db_path: str | None = None) -> sqlite3.Connection:
     """Return a connection with foreign keys enabled and Row factory."""
     path = db_path or DATABASE_PATH
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")

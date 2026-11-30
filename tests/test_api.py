@@ -620,3 +620,22 @@ def test_language_selection_and_voice_report_lifecycle(client):
     assert client.get(f"/api/incidents/{v_id}/voice", headers=bravo_hdr).status_code == 403
 
 
+def test_root_and_bundled_frontend_serving(client, tmp_path, monkeypatch):
+    # Without frontend_out/, GET / returns 200 JSON status instead of 404
+    monkeypatch.setattr(api, "FRONTEND_OUT_DIR", tmp_path / "missing_out")
+    root_json = client.get("/")
+    assert root_json.status_code == 200
+    assert root_json.json()["service"] == "floodiq-api"
+
+    # With frontend_out/, GET / and /login serve exported HTML while unknown /api/* stays 404
+    out_dir = tmp_path / "frontend_out"
+    out_dir.mkdir()
+    (out_dir / "index.html").write_text("<html><body>FloodIQ Home</body></html>", encoding="utf-8")
+    (out_dir / "login.html").write_text("<html><body>FloodIQ Login</body></html>", encoding="utf-8")
+    monkeypatch.setattr(api, "FRONTEND_OUT_DIR", out_dir)
+
+    assert client.get("/").status_code == 200
+    assert "FloodIQ Home" in client.get("/").text
+    assert client.get("/login").status_code == 200
+    assert "FloodIQ Login" in client.get("/login").text
+    assert client.get("/api/does-not-exist").status_code == 404
