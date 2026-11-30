@@ -26,7 +26,7 @@ Status taxonomy:
 
 ## 2. Model, Triage & Build Evidence
 
-- **Backend pytest (`./venv/bin/pytest tests/ -q`):** **`155 passed, 1 warning in 28.02s`** (`NotOpenSSLWarning` on macOS Python 3.9 + LibreSSL 2.8.3).
+- **Backend pytest (`./venv/bin/pytest tests/ -q`):** **`195 passed, 1 warning in 45.44s`** (`NotOpenSSLWarning` on macOS Python 3.9 + LibreSSL 2.8.3).
 - **Frontend checks (`npm run lint && npx tsc --noEmit && npm run build`):** Passed (`0` errors, `14/14` routes built).
 - **Model Metrics (`data/model/metrics.json`, `data/model/phase_a_audit.json`):**
   - Unfiltered non-circular split (`2020–2025`, `10,696` rows, `91` positives, `41` events): Calibrated RF `PR-AUC = 0.3635 [0.1863, 0.8778]` vs. Rule Engine `0.1887 [0.0849, 0.5521]` (95% CIs overlap — does **not** beat baselines beyond noise on PR-AUC; improves Brier calibration `0.0065` vs `0.1004`).
