@@ -177,7 +177,7 @@ export default function CommandCenterPage() {
                 : "Live forecast unavailable"}
             </span>
           </div>
-          <HyderabadMap zones={data.zones} incidents={data.incidents} teams={data.teams} height={430} />
+          <HyderabadMap zones={data.zones} incidents={data.incidents} hotspots={data.hotspots || []} teams={data.teams} height={430} />
         </div>
 
         {/* Right: Priority Incident Queue */}

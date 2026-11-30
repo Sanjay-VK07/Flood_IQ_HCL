@@ -16,13 +16,14 @@ import json
 import secrets
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from config import (
     DATABASE_PATH,
     INCIDENT_STATUSES,
+    RESPONDER_CHECKIN_INTERVAL_MINUTES,
     STATUS_TRANSITIONS,
     ZONES_DATA_PATH,
     SEED_DATA_PATH,
@@ -228,6 +229,22 @@ CREATE TABLE IF NOT EXISTS prediction_history (
     elevation_m          REAL,
     contributing_factors TEXT,
     created_at           TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_checkins (
+    checkin_id       TEXT PRIMARY KEY,
+    incident_id      TEXT NOT NULL REFERENCES incidents(incident_id),
+    team_id          TEXT NOT NULL REFERENCES response_teams(team_id),
+    status           TEXT NOT NULL CHECK(status IN ('OK', 'Delayed', 'Need Assistance')),
+    note             TEXT DEFAULT '',
+    checked_in_at    TEXT NOT NULL,
+    is_late          INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_team_checkins_inc ON team_checkins(incident_id, checked_in_at DESC);
+CREATE TABLE IF NOT EXISTS checkin_alert_acknowledgements (
+    incident_id      TEXT PRIMARY KEY REFERENCES incidents(incident_id),
+    acknowledged_by  TEXT NOT NULL,
+    acknowledged_at  TEXT NOT NULL,
+    note             TEXT DEFAULT ''
 );
 """
 
@@ -1172,6 +1189,214 @@ def get_incident_updates(incident_id: str, db_path: str | None = None) -> list[d
         conn.close()
 
 
+def _parse_iso_utc(ts: str | None) -> Optional[datetime]:
+    """Parse an ISO-8601 timestamp into a UTC-aware datetime, or None if invalid/missing."""
+    if not ts or not isinstance(ts, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _summarize_stage_samples(key: str, label: str, samples_min: list[float]) -> dict[str, Any]:
+    """Summarize elapsed-minute samples without inventing data or hiding small-n caveats."""
+    n = len(samples_min)
+    if n == 0:
+        return {
+            "key": key,
+            "label": label,
+            "sample_count": 0,
+            "status": "empty",
+            "median_minutes": None,
+            "mean_minutes": None,
+            "min_minutes": None,
+            "max_minutes": None,
+            "samples_minutes": [],
+        }
+    ordered = sorted(samples_min)
+    mid = n // 2
+    median_val = ordered[mid] if n % 2 == 1 else (ordered[mid - 1] + ordered[mid]) / 2.0
+    if n < 3:
+        # Do not present a headline average for n < 3; expose exact observed samples instead.
+        return {
+            "key": key,
+            "label": label,
+            "sample_count": n,
+            "status": "insufficient_sample",
+            "median_minutes": None,
+            "mean_minutes": None,
+            "min_minutes": round(ordered[0], 2),
+            "max_minutes": round(ordered[-1], 2),
+            "samples_minutes": [round(v, 2) for v in ordered],
+        }
+    return {
+        "key": key,
+        "label": label,
+        "sample_count": n,
+        "status": "ok",
+        "median_minutes": round(median_val, 2),
+        "mean_minutes": round(sum(ordered) / n, 2),
+        "min_minutes": round(ordered[0], 2),
+        "max_minutes": round(ordered[-1], 2),
+        "samples_minutes": [],
+    }
+
+
+def compute_response_time_metrics(db_path: str | None = None) -> dict[str, Any]:
+    """
+    Derive stage-to-stage elapsed response times strictly from persisted timestamps.
+
+    Separates operational records (reporter_type != 'seeded') from demo/seeded records
+    (reporter_type == 'seeded') and never backfills missing stage transitions.
+    """
+    stage_defs = [
+        ("received_to_triaged", "Report received -> Triage", "received", "Triaged"),
+        ("received_to_approved", "Report received -> Authority approval", "received", "Team Assigned"),
+        ("approved_to_acknowledged", "Authority approval -> Team acknowledgement", "Team Assigned", "Acknowledged"),
+        ("acknowledged_to_on_scene", "Team acknowledgement -> On-scene update", "Acknowledged", "In Progress"),
+        ("received_to_resolved", "Report received -> Resolution", "received", "Resolved"),
+    ]
+
+    conn = _get_connection(db_path)
+    try:
+        inc_rows = conn.execute(
+            "SELECT incident_id, created_at, reporter_type FROM incidents"
+        ).fetchall()
+        upd_rows = conn.execute(
+            """SELECT incident_id, new_status, updated_at
+               FROM incident_updates
+               ORDER BY updated_at ASC, rowid ASC"""
+        ).fetchall()
+    finally:
+        conn.close()
+
+    stage_times_by_inc: dict[str, dict[str, datetime]] = {}
+    for row in inc_rows:
+        created_dt = _parse_iso_utc(row["created_at"])
+        stage_times_by_inc[row["incident_id"]] = (
+            {"received": created_dt} if created_dt is not None else {}
+        )
+
+    for row in upd_rows:
+        inc_id = row["incident_id"]
+        status = row["new_status"]
+        if inc_id not in stage_times_by_inc or not status:
+            continue
+        if status not in stage_times_by_inc[inc_id]:
+            dt = _parse_iso_utc(row["updated_at"])
+            if dt is not None:
+                stage_times_by_inc[inc_id][status] = dt
+
+    cohorts: dict[str, list[dict[str, Any]]] = {"operational": [], "demo": []}
+    for row in inc_rows:
+        bucket = "demo" if row["reporter_type"] == "seeded" else "operational"
+        cohorts[bucket].append(dict(row))
+
+    def _build_cohort(items: list[dict[str, Any]]) -> dict[str, Any]:
+        stage_samples: dict[str, list[float]] = {k: [] for k, _, _, _ in stage_defs}
+        for item in items:
+            times = stage_times_by_inc.get(item["incident_id"], {})
+            for key, _, start_stage, end_stage in stage_defs:
+                start_dt = times.get(start_stage)
+                end_dt = times.get(end_stage)
+                if start_dt is not None and end_dt is not None and end_dt >= start_dt:
+                    stage_samples[key].append((end_dt - start_dt).total_seconds() / 60.0)
+        return {
+            "total_incidents": len(items),
+            "stages": [
+                _summarize_stage_samples(key, label, stage_samples[key])
+                for key, label, _, _ in stage_defs
+            ],
+        }
+
+    return {
+        "operational": _build_cohort(cohorts["operational"]),
+        "demo": {
+            **_build_cohort(cohorts["demo"]),
+            "note": "Measurements from a small number of rehearsed demo runs, not a benchmark.",
+        },
+        "minimum_sample_for_summary": 3,
+    }
+
+
+def get_reported_waterlogging_hotspots(
+    min_reports: int = 3,
+    include_resolved: bool = False,
+    db_path: str | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Aggregate open citizen reports with usable coordinates into approximate area-level
+    hotspots without exposing exact coordinates, reporter details, or incident IDs.
+
+    Clusters with fewer than `min_reports` (minimum enforced: 2, default: 3) are suppressed
+    to avoid identifying individual reporters.
+    """
+    threshold = max(2, int(min_reports))
+    conn = _get_connection(db_path)
+    try:
+        where_status = "" if include_resolved else "AND i.status != 'Resolved'"
+        rows = conn.execute(
+            f"""SELECT i.zone_id, z.zone_name, i.latitude, i.longitude, i.created_at
+                FROM incidents i
+                LEFT JOIN zones z ON z.zone_id = i.zone_id
+                WHERE i.latitude IS NOT NULL
+                  AND i.longitude IS NOT NULL
+                  {where_status}"""
+        ).fetchall()
+    finally:
+        conn.close()
+
+    buckets: dict[tuple[str, float, float], dict[str, Any]] = {}
+    for row in rows:
+        lat = float(row["latitude"])
+        lon = float(row["longitude"])
+        # Round to 2 decimals (~1.1 km area grid) so exact reporter locations are never exposed.
+        grid_lat = round(lat, 2)
+        grid_lon = round(lon, 2)
+        key = (row["zone_id"], grid_lat, grid_lon)
+        entry = buckets.get(key)
+        if entry is None:
+            buckets[key] = {
+                "zone_id": row["zone_id"],
+                "zone_name": row["zone_name"] or row["zone_id"],
+                "approx_latitude": grid_lat,
+                "approx_longitude": grid_lon,
+                "report_count": 1,
+                "latest_reported_at": row["created_at"],
+            }
+        else:
+            entry["report_count"] += 1
+            if row["created_at"] and (
+                not entry["latest_reported_at"] or row["created_at"] > entry["latest_reported_at"]
+            ):
+                entry["latest_reported_at"] = row["created_at"]
+
+    hotspots: list[dict[str, Any]] = []
+    for (_, g_lat, g_lon), entry in sorted(
+        buckets.items(), key=lambda kv: (-kv[1]["report_count"], kv[0][0])
+    ):
+        if entry["report_count"] < threshold:
+            continue
+        hotspots.append(
+            {
+                "hotspot_id": f"hs_{entry['zone_id']}_{g_lat:.2f}_{g_lon:.2f}",
+                "zone_id": entry["zone_id"],
+                "zone_name": entry["zone_name"],
+                "approx_latitude": g_lat,
+                "approx_longitude": g_lon,
+                "report_count": entry["report_count"],
+                "latest_reported_at": entry["latest_reported_at"],
+                "label": "Reported hotspot (unconfirmed)",
+                "privacy_note": "Approximate area only (~1.1 km grid). Reporter details and report IDs are omitted.",
+            }
+        )
+    return hotspots
+
+
 # ---------------------------------------------------------------------------
 # Demo Reset
 # ---------------------------------------------------------------------------
@@ -1183,6 +1408,8 @@ def reset_demo_data(db_path: str | None = None) -> None:
     """
     conn = _get_connection(db_path)
     try:
+        conn.execute("DELETE FROM checkin_alert_acknowledgements")
+        conn.execute("DELETE FROM team_checkins")
         conn.execute("DELETE FROM incident_updates")
         conn.execute("DELETE FROM incidents")
         conn.execute(
@@ -1657,3 +1884,273 @@ def get_prediction_history(
         return results
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Responder Safety Check-Ins
+# ---------------------------------------------------------------------------
+
+def _baseline_checkin_time(
+    conn: sqlite3.Connection,
+    incident: dict[str, Any],
+    latest_checkin: Optional[dict[str, Any]],
+) -> Optional[datetime]:
+    """Determine the start of the active check-in window from persisted events."""
+    if latest_checkin and latest_checkin.get("checked_in_at"):
+        return _parse_iso_utc(latest_checkin["checked_in_at"])
+    assigned_row = conn.execute(
+        """SELECT updated_at FROM incident_updates
+           WHERE incident_id = ? AND new_status = 'Team Assigned'
+           ORDER BY updated_at DESC, rowid DESC LIMIT 1""",
+        (incident["incident_id"],),
+    ).fetchone()
+    if assigned_row:
+        dt = _parse_iso_utc(assigned_row["updated_at"])
+        if dt is not None:
+            return dt
+    return _parse_iso_utc(incident.get("updated_at") or incident.get("created_at"))
+
+
+def get_checkin_state_for_incident(
+    incident: dict[str, Any],
+    interval_minutes: int | None = None,
+    now_utc: datetime | None = None,
+    db_path: str | None = None,
+) -> dict[str, Any]:
+    """Compute manual safety check-in status and overdue alert state for an active incident."""
+    interval = max(1, int(interval_minutes or RESPONDER_CHECKIN_INTERVAL_MINUTES))
+    now_dt = now_utc or datetime.now(timezone.utc)
+    active_dispatch = (
+        incident.get("status") in ("Team Assigned", "Acknowledged", "In Progress")
+        and bool(incident.get("assigned_team_id"))
+    )
+
+    conn = _get_connection(db_path)
+    try:
+        latest_row = conn.execute(
+            """SELECT * FROM team_checkins
+               WHERE incident_id = ?
+               ORDER BY checked_in_at DESC, rowid DESC LIMIT 1""",
+            (incident["incident_id"],),
+        ).fetchone()
+        latest_checkin = dict(latest_row) if latest_row else None
+
+        ack_row = conn.execute(
+            "SELECT * FROM checkin_alert_acknowledgements WHERE incident_id = ?",
+            (incident["incident_id"],),
+        ).fetchone()
+        ack = dict(ack_row) if ack_row else None
+
+        baseline_dt = _baseline_checkin_time(conn, incident, latest_checkin) if active_dispatch else None
+    finally:
+        conn.close()
+
+    due_at_dt = (baseline_dt + timedelta(minutes=interval)) if baseline_dt else None
+    is_overdue = bool(active_dispatch and due_at_dt is not None and now_dt > due_at_dt)
+
+    ack_dt = _parse_iso_utc(ack["acknowledged_at"]) if ack else None
+    alert_acknowledged = bool(
+        is_overdue and ack_dt is not None and baseline_dt is not None and ack_dt >= baseline_dt
+    )
+    alert_active = bool(is_overdue and not alert_acknowledged)
+
+    return {
+        "active_dispatch": active_dispatch,
+        "interval_minutes": interval,
+        "last_checkin": latest_checkin,
+        "window_started_at": baseline_dt.isoformat() if baseline_dt else None,
+        "due_at": due_at_dt.isoformat() if due_at_dt else None,
+        "is_overdue": is_overdue,
+        "minutes_overdue": round((now_dt - due_at_dt).total_seconds() / 60.0, 1)
+        if is_overdue and due_at_dt is not None
+        else 0.0,
+        "alert_active": alert_active,
+        "alert_acknowledged": alert_acknowledged,
+        "acknowledged_by": ack["acknowledged_by"] if alert_acknowledged and ack else None,
+        "acknowledged_at": ack["acknowledged_at"] if alert_acknowledged and ack else None,
+        "tracking_mode": "manual_checkin_only",
+    }
+
+
+def record_team_checkin(
+    incident_id: str,
+    team_id: str,
+    status: str,
+    note: str | None = None,
+    interval_minutes: int | None = None,
+    db_path: str | None = None,
+) -> dict[str, Any]:
+    """Record a manual responder safety check-in (including late check-ins) and log to timeline."""
+    allowed_statuses = {"OK", "Delayed", "Need Assistance"}
+    if status not in allowed_statuses:
+        raise ValueError(f"Invalid check-in status '{status}'. Allowed: {sorted(allowed_statuses)}")
+
+    interval = max(1, int(interval_minutes or RESPONDER_CHECKIN_INTERVAL_MINUTES))
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.isoformat()
+
+    conn = _get_connection(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        inc_row = conn.execute(
+            "SELECT * FROM incidents WHERE incident_id = ?", (incident_id,)
+        ).fetchone()
+        if not inc_row:
+            raise ValueError(f"Incident '{incident_id}' not found")
+        inc = dict(inc_row)
+        if inc.get("assigned_team_id") != team_id:
+            raise ValueError("Only the assigned response team can check in for this incident")
+        if inc.get("status") not in ("Team Assigned", "Acknowledged", "In Progress"):
+            raise ValueError(f"Cannot check in when incident status is '{inc.get('status')}'")
+
+        latest_row = conn.execute(
+            """SELECT * FROM team_checkins
+               WHERE incident_id = ?
+               ORDER BY checked_in_at DESC, rowid DESC LIMIT 1""",
+            (incident_id,),
+        ).fetchone()
+        baseline_dt = _baseline_checkin_time(conn, inc, dict(latest_row) if latest_row else None)
+        is_late = 1 if (baseline_dt is not None and now_dt > baseline_dt + timedelta(minutes=interval)) else 0
+
+        checkin_id = f"chk_{uuid.uuid4().hex[:8]}"
+        clean_note = (note or "").strip()
+        conn.execute(
+            """INSERT INTO team_checkins
+               (checkin_id, incident_id, team_id, status, note, checked_in_at, is_late)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (checkin_id, incident_id, team_id, status, clean_note, now_iso, is_late),
+        )
+        # Reset any prior alert acknowledgement since a new check-in opens a new window.
+        conn.execute("DELETE FROM checkin_alert_acknowledgements WHERE incident_id = ?", (incident_id,))
+
+        late_tag = " (Late)" if is_late else ""
+        timeline_note = f"[Safety Check-In: {status}{late_tag}] {clean_note or 'Manual team check-in recorded.'}"
+        conn.execute(
+            """INSERT INTO incident_updates
+               (update_id, incident_id, old_status, new_status, assigned_team_id, note, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (_generate_update_id(), incident_id, inc["status"], inc["status"], team_id, timeline_note, now_iso),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    return {
+        "checkin_id": checkin_id,
+        "incident_id": incident_id,
+        "team_id": team_id,
+        "status": status,
+        "note": clean_note,
+        "checked_in_at": now_iso,
+        "is_late": bool(is_late),
+        "state": get_checkin_state_for_incident(inc, interval_minutes=interval, db_path=db_path),
+    }
+
+
+def get_overdue_checkin_alerts(
+    interval_minutes: int | None = None,
+    now_utc: datetime | None = None,
+    db_path: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return active (unacknowledged) overdue check-in alerts for dispatched incidents."""
+    interval = max(1, int(interval_minutes or RESPONDER_CHECKIN_INTERVAL_MINUTES))
+    conn = _get_connection(db_path)
+    try:
+        rows = conn.execute(
+            """SELECT i.*, t.team_name, z.zone_name
+               FROM incidents i
+               LEFT JOIN response_teams t ON t.team_id = i.assigned_team_id
+               LEFT JOIN zones z ON z.zone_id = i.zone_id
+               WHERE i.status IN ('Team Assigned', 'Acknowledged', 'In Progress')
+                 AND i.assigned_team_id IS NOT NULL"""
+        ).fetchall()
+    finally:
+        conn.close()
+
+    alerts: list[dict[str, Any]] = []
+    for row in rows:
+        inc = dict(row)
+        state = get_checkin_state_for_incident(
+            inc, interval_minutes=interval, now_utc=now_utc, db_path=db_path
+        )
+        if state["alert_active"]:
+            alerts.append(
+                {
+                    "incident_id": inc["incident_id"],
+                    "team_id": inc["assigned_team_id"],
+                    "team_name": inc.get("team_name") or inc["assigned_team_id"],
+                    "zone_id": inc["zone_id"],
+                    "zone_name": inc.get("zone_name") or inc["zone_id"],
+                    "incident_status": inc["status"],
+                    "interval_minutes": state["interval_minutes"],
+                    "due_at": state["due_at"],
+                    "minutes_overdue": state["minutes_overdue"],
+                    "last_checkin": state["last_checkin"],
+                    "message": (
+                        f"Team {inc.get('team_name') or inc['assigned_team_id']} check-in window "
+                        f"({state['interval_minutes']} min) expired for #{inc['incident_id']}."
+                    ),
+                }
+            )
+    return alerts
+
+
+def acknowledge_checkin_alert(
+    incident_id: str,
+    officer_label: str,
+    note: str | None = None,
+    db_path: str | None = None,
+) -> dict[str, Any]:
+    """Allow an authorized officer to acknowledge/clear an overdue check-in alert."""
+    now_iso = _now_iso()
+    clean_note = (note or "").strip()
+    conn = _get_connection(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        inc_row = conn.execute(
+            "SELECT * FROM incidents WHERE incident_id = ?", (incident_id,)
+        ).fetchone()
+        if not inc_row:
+            raise ValueError(f"Incident '{incident_id}' not found")
+        inc = dict(inc_row)
+        conn.execute(
+            """INSERT INTO checkin_alert_acknowledgements
+               (incident_id, acknowledged_by, acknowledged_at, note)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(incident_id) DO UPDATE SET
+                   acknowledged_by = excluded.acknowledged_by,
+                   acknowledged_at = excluded.acknowledged_at,
+                   note = excluded.note""",
+            (incident_id, officer_label, now_iso, clean_note),
+        )
+        timeline_note = f"[Check-In Alert Cleared by {officer_label}] {clean_note or 'Officer acknowledged overdue check-in alert.'}"
+        conn.execute(
+            """INSERT INTO incident_updates
+               (update_id, incident_id, old_status, new_status, assigned_team_id, note, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                _generate_update_id(),
+                incident_id,
+                inc["status"],
+                inc["status"],
+                inc.get("assigned_team_id"),
+                timeline_note,
+                now_iso,
+            ),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    return {
+        "incident_id": incident_id,
+        "acknowledged_by": officer_label,
+        "acknowledged_at": now_iso,
+        "note": clean_note,
+    }

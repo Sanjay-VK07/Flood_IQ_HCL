@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { MapContainer, GeoJSON, CircleMarker, Marker, Popup, Tooltip } from "react-leaflet";
 import type { GeoJsonObject } from "geojson";
 import L from "leaflet";
-import type { EvaluatedZone, Incident, ResponseTeam } from "@/lib/types";
+import type { EvaluatedZone, Incident, ReportedHotspot, ResponseTeam } from "@/lib/types";
 import { useTheme } from "@/context/ThemeContext";
 import { bandFromScore } from "./Badge";
 import { BasemapTileLayers, BasemapSwitch, basemapClass, type BasemapMode } from "./MapBasemap";
@@ -41,12 +41,14 @@ function makeTeamIcon(status: string) {
 export default function HyderabadMapInner({
   zones,
   incidents = [],
+  hotspots = [],
   teams = [],
   highlightZoneId,
   height = 410,
 }: {
   zones: EvaluatedZone[];
   incidents?: Incident[];
+  hotspots?: ReportedHotspot[];
   teams?: ResponseTeam[];
   highlightZoneId?: string;
   height?: number;
@@ -200,6 +202,39 @@ export default function HyderabadMapInner({
             </Marker>
           );
         })}
+
+        {hotspots.map((hs) => (
+          <CircleMarker
+            key={hs.hotspot_id}
+            center={[hs.approx_latitude, hs.approx_longitude]}
+            radius={Math.min(26, 12 + hs.report_count * 2)}
+            pathOptions={{
+              color: "#F59E0B",
+              weight: 2,
+              dashArray: "4 3",
+              fillColor: "#F59E0B",
+              fillOpacity: 0.22,
+            }}
+          >
+            <Tooltip>
+              Reported hotspot (unconfirmed) — {hs.report_count} reports ({hs.zone_name} area)
+            </Tooltip>
+            <Popup>
+              <div style={{ fontFamily: "Inter, sans-serif", fontSize: 12, color: "#102530", minWidth: 195 }}>
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>{hs.label}</div>
+                <div>
+                  <b>Area:</b> {hs.zone_name}
+                </div>
+                <div>
+                  <b>Aggregated Reports:</b> {hs.report_count}
+                </div>
+                <div style={{ marginTop: 4, color: "#5c707a", fontSize: 11 }}>
+                  {hs.privacy_note}
+                </div>
+              </div>
+            </Popup>
+          </CircleMarker>
+        ))}
 
         {teams.map((t) => (
           <Marker key={t.team_id} position={[t.latitude, t.longitude]} icon={makeTeamIcon(t.status)}>

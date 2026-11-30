@@ -3,13 +3,24 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import type { Incident, IncidentUpdate, ResponseTeam, ZoneRaw } from "@/lib/types";
+import type { Incident, IncidentUpdate, ResponseTeam, ResponseTimeMetricsResponse, ResponseTimeStageMetric, ZoneRaw } from "@/lib/types";
 import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { Badge, bandFromScore, toneFromBand } from "@/components/Badge";
 import { Download } from "lucide-react";
 
 const STATUSES = ["All", "New", "Triaged", "In Review", "Team Assigned", "Acknowledged", "En Route", "In Progress", "Resolved"];
+
+function formatStageMetric(stage: ResponseTimeStageMetric): string {
+  if (stage.sample_count === 0 || stage.status === "empty") {
+    return "No persisted transitions";
+  }
+  if (stage.status === "insufficient_sample") {
+    const raw = stage.samples_minutes.map((m) => `${m.toFixed(1)}m`).join(", ");
+    return `Small sample (observed: ${raw}; avg withheld)`;
+  }
+  return `Median ${stage.median_minutes?.toFixed(1)}m (mean ${stage.mean_minutes?.toFixed(1)}m, range ${stage.min_minutes?.toFixed(1)}–${stage.max_minutes?.toFixed(1)}m)`;
+}
 
 function IncidentHistoryInner() {
   const searchParams = useSearchParams();
@@ -23,6 +34,7 @@ function IncidentHistoryInner() {
   const [zoneFilter, setZoneFilter] = useState("All");
   const [selectedId, setSelectedId] = useState<string | null>(initialId);
   const [timeline, setTimeline] = useState<IncidentUpdate[]>([]);
+  const [metrics, setMetrics] = useState<ResponseTimeMetricsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -56,8 +68,12 @@ function IncidentHistoryInner() {
 
   const loadHistory = useCallback(async () => {
     try {
-      const incs = await api.listIncidents(statusFilter, zoneFilter);
+      const [incs, rtMetrics] = await Promise.all([
+        api.listIncidents(statusFilter, zoneFilter),
+        api.getResponseTimeMetrics().catch(() => null),
+      ]);
       setIncidents(incs);
+      if (rtMetrics) setMetrics(rtMetrics);
       setError(null);
       setSelectedId((prev) => {
         if (prev && incs.some((i) => i.incident_id === prev)) return prev;
@@ -168,6 +184,51 @@ function IncidentHistoryInner() {
           </select>
         </div>
       </div>
+
+      {metrics && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                Operational Response Times
+              </div>
+              <Badge tone="accent">n = {metrics.operational.total_incidents} records</Badge>
+            </div>
+            <div className="space-y-1.5 text-[11.5px]">
+              {metrics.operational.stages.map((s) => (
+                <div key={`op-${s.key}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)]/60 pb-1 last:border-b-0 last:pb-0">
+                  <span className="text-[var(--text-secondary)]">
+                    {s.label} <span className="font-mono text-[10.5px] text-[var(--text-muted)]">(n={s.sample_count})</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-[var(--text-primary)]">{formatStageMetric(s)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#92400E] dark:text-[#C08A2E]">
+                Demo / Seeded Runs (Separated)
+              </div>
+              <Badge tone="moderate">n = {metrics.demo.total_incidents} demo</Badge>
+            </div>
+            <div className="text-[11px] text-[#92400E] dark:text-[#C08A2E]">
+              {metrics.demo.note}
+            </div>
+            <div className="space-y-1.5 text-[11.5px]">
+              {metrics.demo.stages.map((s) => (
+                <div key={`demo-${s.key}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)]/60 pb-1 last:border-b-0 last:pb-0">
+                  <span className="text-[var(--text-secondary)]">
+                    {s.label} <span className="font-mono text-[10.5px] text-[var(--text-muted)]">(n={s.sample_count})</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-[var(--text-primary)]">{formatStageMetric(s)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="p-4 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[13px]">

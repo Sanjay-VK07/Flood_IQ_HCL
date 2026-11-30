@@ -36,7 +36,7 @@ import {
   type QueuedTeamAction,
   type TeamSyncRejection,
 } from "@/lib/teamOfflineQueue";
-import type { Incident, IncidentUpdate, MissionActionType, ResponseTeam } from "@/lib/types";
+import type { CheckinState, Incident, IncidentUpdate, MissionActionType, ResponseTeam } from "@/lib/types";
 
 type TeamTab = "active" | "completed" | "unit";
 
@@ -60,7 +60,11 @@ export default function TeamPortalPage() {
   const [tab, setTab] = useState<TeamTab>("active");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [team, setTeam] = useState<ResponseTeam | null>(null);
-  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [incidents, setIncidents] = useState<(Incident & { checkin_state?: CheckinState })[]>([]);
+  const [checkinIntervalMinutes, setCheckinIntervalMinutes] = useState<number>(15);
+  const [checkinStatuses, setCheckinStatuses] = useState<Record<string, "OK" | "Delayed" | "Need Assistance">>({});
+  const [checkinNotes, setCheckinNotes] = useState<Record<string, string>>({});
+  const [checkinBusyId, setCheckinBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyActionMap, setBusyActionMap] = useState<Record<string, string | null>>({});
@@ -114,6 +118,7 @@ export default function TeamPortalPage() {
       setTeam(res.team);
       setIncidents(res.incidents);
       void refreshTimelinesForActive(res.incidents);
+      if (res.checkin_interval_minutes) setCheckinIntervalMinutes(res.checkin_interval_minutes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load assigned incidents.");
     } finally {
@@ -140,6 +145,7 @@ export default function TeamPortalPage() {
         setTeam(res.team);
         setIncidents(res.incidents);
         void refreshTimelinesForActive(res.incidents);
+        if (res.checkin_interval_minutes) setCheckinIntervalMinutes(res.checkin_interval_minutes);
       } catch {
         // silent background poll
       }
@@ -188,6 +194,26 @@ export default function TeamPortalPage() {
     await flushTeamOfflineQueue();
     syncQueueState();
     await loadAssigned();
+  }
+
+  async function handleManualCheckin(incidentId: string) {
+    setCheckinBusyId(incidentId);
+    setError(null);
+    try {
+      const st = checkinStatuses[incidentId] || "OK";
+      const note = checkinNotes[incidentId]?.trim() || undefined;
+      await api.submitTeamCheckin(incidentId, st, note);
+      setCheckinNotes((prev) => ({ ...prev, [incidentId]: "" }));
+      await loadAssigned();
+      if (timelines[incidentId]) {
+        const tl = await api.getTimeline(incidentId);
+        setTimelines((prev) => ({ ...prev, [incidentId]: tl }));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to submit safety check-in.");
+    } finally {
+      setCheckinBusyId(null);
+    }
   }
 
   if (authLoading || !user || user.role !== "response_team") {
@@ -745,6 +771,66 @@ export default function TeamPortalPage() {
                                 alt="Citizen uploaded incident evidence"
                                 className="max-h-48 rounded-[8px] border border-[var(--border-hairline)] object-cover"
                               />
+                            )}
+
+                            {inc.status !== "Resolved" && (
+                              <div className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                                  <span className="font-bold uppercase tracking-wider text-[var(--accent)]">
+                                    Responder Safety Check-In (every {inc.checkin_state?.interval_minutes ?? checkinIntervalMinutes} min)
+                                  </span>
+                                  {inc.checkin_state?.is_overdue ? (
+                                    <span className="px-2 py-0.5 rounded bg-[#FEF2F2] dark:bg-[#D9635C]/20 border border-[#DCA8A3] dark:border-[#D9635C]/45 text-[#991B1B] dark:text-[#EFC3BE] font-bold text-[10.5px]">
+                                      Overdue by {inc.checkin_state.minutes_overdue} min — late check-in allowed
+                                    </span>
+                                  ) : inc.checkin_state?.due_at ? (
+                                    <span className="text-[11px] text-[var(--text-muted)]">
+                                      Next due: {inc.checkin_state.due_at.slice(11, 16)} UTC
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {inc.checkin_state?.last_checkin && (
+                                  <div className="text-[11px] text-[var(--text-secondary)]">
+                                    Last check-in: <b>{inc.checkin_state.last_checkin.status}</b> at{" "}
+                                    {inc.checkin_state.last_checkin.checked_in_at.slice(0, 19).replace("T", " ")} UTC
+                                    {inc.checkin_state.last_checkin.is_late ? " (Late)" : ""}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <select
+                                    aria-label={`Safety check-in status for ${inc.incident_id}`}
+                                    value={checkinStatuses[inc.incident_id] || "OK"}
+                                    onChange={(e) =>
+                                      setCheckinStatuses((prev) => ({
+                                        ...prev,
+                                        [inc.incident_id]: e.target.value as "OK" | "Delayed" | "Need Assistance",
+                                      }))
+                                    }
+                                    className="px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)]"
+                                  >
+                                    <option value="OK">OK — Safe on assignment</option>
+                                    <option value="Delayed">Delayed — En route / blocked</option>
+                                    <option value="Need Assistance">Need Assistance — Officer alert</option>
+                                  </select>
+                                  <input
+                                    type="text"
+                                    value={checkinNotes[inc.incident_id] || ""}
+                                    onChange={(e) =>
+                                      setCheckinNotes((prev) => ({ ...prev, [inc.incident_id]: e.target.value }))
+                                    }
+                                    placeholder="Optional check-in note..."
+                                    className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)]"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={checkinBusyId === inc.incident_id}
+                                    onClick={() => void handleManualCheckin(inc.incident_id)}
+                                    className="px-3 py-1.5 rounded-[6px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-bold text-[12px] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {checkinBusyId === inc.incident_id ? "Checking in..." : "Check In Now"}
+                                  </button>
+                                </div>
+                              </div>
                             )}
 
                             <MissionLifecyclePanel

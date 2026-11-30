@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, AlertTriangle, ChevronDown, ChevronUp, History } from "lucide-react";
 import { api } from "@/lib/api";
-import type { Advisory, AllocationPlan, HighRiskNoReportAlert, Incident, IncidentUpdate, PriorityBreakdown, ResponseTeam, TeamRecommendation, ZoneRaw } from "@/lib/types";
+import type { Advisory, AllocationPlan, CredibilityCues, HighRiskNoReportAlert, Incident, IncidentUpdate, OverdueCheckinAlert, PriorityBreakdown, ResponseTeam, TeamRecommendation, ZoneRaw } from "@/lib/types";
 import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { Badge, bandFromScore, toneFromBand } from "@/components/Badge";
@@ -21,7 +21,7 @@ function ControlRoomInner() {
   const [zones, setZones] = useState<ZoneRaw[]>([]);
   const [teams, setTeams] = useState<ResponseTeam[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(initialId);
-  const [detail, setDetail] = useState<{ incident: Incident; priority_breakdown: PriorityBreakdown } | null>(null);
+  const [detail, setDetail] = useState<{ incident: Incident; priority_breakdown: PriorityBreakdown; credibility_cues?: CredibilityCues } | null>(null);
   const [detailTimeline, setDetailTimeline] = useState<IncidentUpdate[]>([]);
   const [rec, setRec] = useState<TeamRecommendation | null>(null);
   const [chosenTeamId, setChosenTeamId] = useState<string>("");
@@ -34,6 +34,8 @@ function ControlRoomInner() {
   const [planBusyId, setPlanBusyId] = useState<string | null>(null);
   const [advisories, setAdvisories] = useState<Advisory[]>([]);
   const [silentAlerts, setSilentAlerts] = useState<HighRiskNoReportAlert[]>([]);
+  const [checkinAlerts, setCheckinAlerts] = useState<OverdueCheckinAlert[]>([]);
+  const [checkinAckBusyId, setCheckinAckBusyId] = useState<string | null>(null);
   const [advTitle, setAdvTitle] = useState("");
   const [advMessage, setAdvMessage] = useState("");
   const [advZone, setAdvZone] = useState("all");
@@ -43,18 +45,20 @@ function ControlRoomInner() {
 
   const loadList = useCallback(async () => {
     try {
-      const [incs, zList, tList, alloc, dash] = await Promise.all([
+      const [incs, zList, tList, alloc, dash, chkAlerts] = await Promise.all([
         api.listIncidents(),
         api.getZones(),
         api.getTeams(),
         api.getAllocation().catch(() => null),
         api.getDashboard(0, false).catch(() => null),
+        api.listCheckinAlerts().catch(() => null),
       ]);
       setIncidents(incs);
       setZones(zList);
       setTeams(tList);
       setAllocation(alloc);
       setSilentAlerts(dash?.high_risk_no_reports || []);
+      setCheckinAlerts(chkAlerts?.alerts || []);
       api.listAdvisories().then(setAdvisories).catch(() => {});
       setSelectedId((prev) => {
         if (prev && incs.some((i) => i.incident_id === prev)) return prev;
@@ -111,6 +115,21 @@ function ControlRoomInner() {
     }
   }, []);
 
+  const clearCheckinAlert = useCallback(async (incidentId: string) => {
+    setCheckinAckBusyId(incidentId);
+    setFeedback(null);
+    try {
+      await api.acknowledgeCheckinAlert(incidentId, "Acknowledged by duty officer in Control Room.");
+      setCheckinAlerts((prev) => prev.filter((a) => a.incident_id !== incidentId));
+      setFeedback({ type: "ok", msg: `Cleared overdue check-in alert for #${incidentId}.` });
+      triggerRefresh();
+    } catch (err) {
+      setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Failed to clear check-in alert." });
+    } finally {
+      setCheckinAckBusyId(null);
+    }
+  }, [triggerRefresh]);
+
   useEffect(() => {
     loadList();
   }, [loadList, refreshTick]);
@@ -123,7 +142,11 @@ function ControlRoomInner() {
         api.getRecommendations(selectedId),
         api.getTimeline(selectedId).catch(() => []),
       ]);
-      setDetail({ incident: det.incident, priority_breakdown: det.priority_breakdown });
+      setDetail({
+        incident: det.incident,
+        priority_breakdown: det.priority_breakdown,
+        credibility_cues: det.credibility_cues,
+      });
       setDetailTimeline(tlRes);
       setRec(recRes);
       setChosenTeamId((prev) => {
@@ -243,6 +266,48 @@ function ControlRoomInner() {
                 <span className="font-mono text-[11px] text-[var(--text-primary)]">{u.incident_id}</span>
                 <span className="text-[var(--text-secondary)]">{u.ai_category}</span>
                 <span className="ml-auto text-[#9E2F2A] dark:text-[#EFC3BE] font-semibold text-[11px]">{u.reason}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {checkinAlerts.length > 0 && (
+        <div className="p-3.5 rounded-[4px] bg-[#FEF2F2] dark:bg-[#D9635C]/10 border border-[#DCA8A3] dark:border-[#D9635C]/40 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[#991B1B] dark:text-[#E58A84]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Responder Safety Check-In Overdue</span>
+            </div>
+            <Badge tone="critical">Officer Acknowledgement Required</Badge>
+          </div>
+          <div className="space-y-2">
+            {checkinAlerts.map((ca) => (
+              <div
+                key={ca.incident_id}
+                className="p-2.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[12px]"
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-[var(--text-primary)]">{ca.team_name}</span>
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">#{ca.incident_id}</span>
+                    <Badge tone="critical">{ca.minutes_overdue} min overdue</Badge>
+                    <span className="text-[11px] text-[var(--text-secondary)]">
+                      {ca.zone_name} · Interval: {ca.interval_minutes} min
+                    </span>
+                  </div>
+                  <div className="text-[11.5px] text-[var(--text-secondary)]">
+                    {ca.message} Manual check-in only — no automatic rescue dispatch or continuous GPS tracking.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={checkinAckBusyId === ca.incident_id}
+                  onClick={() => void clearCheckinAlert(ca.incident_id)}
+                  className="px-2.5 py-1.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-bold disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {checkinAckBusyId === ca.incident_id ? "Clearing…" : "Acknowledge / Clear Alert"}
+                </button>
               </div>
             ))}
           </div>
@@ -430,7 +495,17 @@ function ControlRoomInner() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10.5px] font-bold text-[var(--text-muted)]">#{item.incident_id}</span>
-                      <Badge tone={toneFromBand(band)}>{Math.round(item.priority_score)}/100</Badge>
+                      <div className="flex items-center gap-1">
+                        {Boolean(
+                          item.immediate_hazard ||
+                            item.stranded ||
+                            item.unable_to_evacuate ||
+                            item.vulnerable_flag ||
+                            item.ai_urgency === "Critical" ||
+                            item.reported_urgency === "Critical"
+                        ) && <Badge tone="critical">Life Safety</Badge>}
+                        <Badge tone={toneFromBand(band)}>{Math.round(item.priority_score)}/100</Badge>
+                      </div>
                     </div>
                     <div className="text-[12.5px] font-semibold text-[var(--text-primary)] mt-1">
                       {item.ai_category || item.reported_category}
@@ -552,6 +627,35 @@ function ControlRoomInner() {
                     </div>
                   </div>
                 </div>
+
+                {detail.credibility_cues && (
+                  <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[12px] font-bold text-[var(--text-primary)]">
+                        Verification Cues (Advisory)
+                      </div>
+                      <Badge tone={detail.credibility_cues.immediate_life_safety ? "critical" : "moderate"}>
+                        {detail.credibility_cues.review_label}
+                      </Badge>
+                    </div>
+
+                    {detail.credibility_cues.immediate_life_safety && (
+                      <div className="p-2 rounded-[4px] bg-[#FEF2F2] dark:bg-[#D9635C]/15 border border-[#DCA8A3] dark:border-[#D9635C]/40 text-[11.5px] text-[#991B1B] dark:text-[#EFC3BE] font-semibold">
+                        Immediate danger to a person reported — escalated for immediate officer review regardless of forecast or duplicate signals.
+                      </div>
+                    )}
+
+                    <ul className="space-y-1 text-[11.5px] text-[var(--text-secondary)] list-disc pl-4">
+                      {detail.credibility_cues.signals.map((sig, i) => (
+                        <li key={i}>{sig}</li>
+                      ))}
+                    </ul>
+
+                    <div className="text-[10.5px] text-[var(--text-muted)] pt-1 border-t border-[var(--border-hairline)]">
+                      {detail.credibility_cues.authority_note}
+                    </div>
+                  </div>
+                )}
 
                 <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2">
                   <div className="text-[12px] font-bold text-[var(--text-primary)]">

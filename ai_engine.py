@@ -622,6 +622,133 @@ def detect_likely_duplicate(
     return best
 
 
+def compute_report_credibility_cues(
+    incident: dict[str, Any],
+    all_incidents: list[dict[str, Any]],
+    zone_risk: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """
+    Build neutral verification cues for officers reviewing a report.
+
+    Safety invariants:
+    - Never labels a report 'true' or 'false'.
+    - Low forecast risk never reduces priority, suppresses, or delays a report.
+    - Immediate life-safety indicators always trigger immediate officer escalation.
+    - Advisory only: never auto-approves, rejects, or dispatches.
+    """
+    import math
+
+    inc_id = incident.get("incident_id", "")
+    zone_id = incident.get("zone_id", "")
+    lat = incident.get("latitude")
+    lon = incident.get("longitude")
+
+    immediate_life_safety = bool(
+        incident.get("immediate_hazard")
+        or incident.get("stranded")
+        or incident.get("unable_to_evacuate")
+        or incident.get("vulnerable_flag")
+        or incident.get("ai_urgency") == "Critical"
+        or incident.get("reported_urgency") == "Critical"
+    )
+
+    others = [other for other in all_incidents if other.get("incident_id") != inc_id]
+    likely_duplicate = detect_likely_duplicate(
+        zone_id=zone_id,
+        description=incident.get("description", ""),
+        location_text=incident.get("location_text", ""),
+        existing_incidents=others,
+        latitude=lat,
+        longitude=lon,
+    )
+    dup_id = likely_duplicate["matched_incident_id"] if likely_duplicate else None
+
+    corroborating_ids: list[str] = []
+    for other in others:
+        oid = other.get("incident_id")
+        if not oid or oid == dup_id or other.get("status") == "Resolved":
+            continue
+        same_zone = other.get("zone_id") == zone_id
+        within_1500m = False
+        if (
+            lat is not None
+            and lon is not None
+            and other.get("latitude") is not None
+            and other.get("longitude") is not None
+        ):
+            dlat = math.radians(float(lat) - float(other["latitude"]))
+            dlon = math.radians(float(lon) - float(other["longitude"]))
+            a = (
+                math.sin(dlat / 2) ** 2
+                + math.cos(math.radians(float(lat)))
+                * math.cos(math.radians(float(other["latitude"])))
+                * math.sin(dlon / 2) ** 2
+            )
+            dist_km = 6371.0 * 2 * math.asin(min(1.0, math.sqrt(a)))
+            within_1500m = dist_km <= 1.5
+        if same_zone or within_1500m:
+            corroborating_ids.append(oid)
+
+    corroborating_count = len(corroborating_ids)
+
+    if zone_risk and zone_risk.get("risk_level"):
+        r_level = zone_risk["risk_level"]
+        r_score = float(zone_risk.get("risk_score", 0.0))
+        if r_level in ("High", "Critical"):
+            forecast_agreement = "supports"
+            forecast_note = (
+                f"Forecast risk in zone is {r_level} ({r_score:.0f}/100) — consistent with surface waterlogging."
+            )
+        elif r_level == "Moderate":
+            forecast_agreement = "partial"
+            forecast_note = (
+                f"Forecast risk in zone is Moderate ({r_score:.0f}/100) — localized runoff possible."
+            )
+        else:
+            forecast_agreement = "low_forecast_context"
+            forecast_note = (
+                f"Forecast risk is Low ({r_score:.0f}/100) — local causes (blocked drains, burst pipes) can still cause flooding; priority is not reduced."
+            )
+    else:
+        forecast_agreement = "unavailable"
+        forecast_note = "Live forecast context unavailable — rely on report details and local verification."
+
+    signals: list[str] = []
+    if immediate_life_safety:
+        signals.append("Immediate life-safety indicator present — escalated for immediate officer review.")
+    if likely_duplicate:
+        signals.append(
+            f"Potential duplicate of #{likely_duplicate['matched_incident_id']} ({likely_duplicate['reason']})."
+        )
+    if corroborating_count > 0:
+        signals.append(f"{corroborating_count} nearby/same-zone open report(s) provide corroborating context.")
+    else:
+        signals.append("No other open reports in this area yet.")
+    signals.append(forecast_note)
+
+    if immediate_life_safety:
+        review_label = "Immediate safety escalation — officer review now"
+    elif likely_duplicate:
+        review_label = "Needs verification — potential duplicate"
+    elif corroborating_count > 0 or forecast_agreement == "supports":
+        review_label = "Corroborated context — needs verification"
+    else:
+        review_label = "Needs verification"
+
+    return {
+        "review_label": review_label,
+        "immediate_life_safety": immediate_life_safety,
+        "likely_duplicate": likely_duplicate,
+        "corroborating_count": corroborating_count,
+        "corroborating_ids": corroborating_ids[:5],
+        "forecast_agreement": forecast_agreement,
+        "forecast_note": forecast_note,
+        "signals": signals,
+        "priority_unaffected_by_forecast": True,
+        "authority_note": "Verification cues are advisory only; officers retain sole authority to approve, reject, or dispatch.",
+    }
+
+
 _FIXED_FOLLOWUP_QUESTIONS: dict[str, dict[str, list[str]]] = {
     "en": {
         "core": [

@@ -251,9 +251,49 @@ export interface PublicTrackResponse {
   timeline: IncidentUpdate[];
 }
 
+export interface TeamCheckinRecord {
+  checkin_id: string;
+  incident_id: string;
+  team_id: string;
+  status: "OK" | "Delayed" | "Need Assistance";
+  note: string;
+  checked_in_at: string;
+  is_late: number;
+}
+
+export interface CheckinState {
+  active_dispatch: boolean;
+  interval_minutes: number;
+  last_checkin: TeamCheckinRecord | null;
+  window_started_at: string | null;
+  due_at: string | null;
+  is_overdue: boolean;
+  minutes_overdue: number;
+  alert_active: boolean;
+  alert_acknowledged: boolean;
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+  tracking_mode: string;
+}
+
+export interface OverdueCheckinAlert {
+  incident_id: string;
+  team_id: string;
+  team_name: string;
+  zone_id: string;
+  zone_name: string;
+  incident_status: string;
+  interval_minutes: number;
+  due_at: string;
+  minutes_overdue: number;
+  last_checkin: TeamCheckinRecord | null;
+  message: string;
+}
+
 export interface TeamIncidentsResponse {
   team: ResponseTeam | null;
-  incidents: Incident[];
+  incidents: (Incident & { checkin_state?: CheckinState })[];
+  checkin_interval_minutes?: number;
 }
 
 export interface PriorityFactor {
@@ -343,12 +383,25 @@ export interface HighRiskNoReportAlert {
   suggested_action: string;
 }
 
+export interface ReportedHotspot {
+  hotspot_id: string;
+  zone_id: string;
+  zone_name: string;
+  approx_latitude: number;
+  approx_longitude: number;
+  report_count: number;
+  latest_reported_at: string | null;
+  label: string;
+  privacy_note: string;
+}
+
 export interface DashboardResponse {
   weather: WeatherContext;
   risk_summary: Record<RiskBand, number>;
   zones: EvaluatedZone[];
   high_risk_no_reports?: HighRiskNoReportAlert[];
   incidents: Incident[];
+  hotspots?: ReportedHotspot[];
   teams: ResponseTeam[];
   recent_activity: IncidentUpdate[];
 }
@@ -682,4 +735,45 @@ export interface SystemStatusResponse {
   };
   status_transitions: Record<string, string[]>;
   limitations: string[];
+}
+
+export interface CredibilityCues {
+  review_label: string;
+  immediate_life_safety: boolean;
+  likely_duplicate: {
+    matched_incident_id: string;
+    similarity: number;
+    reason: string;
+  } | null;
+  corroborating_count: number;
+  corroborating_ids: string[];
+  forecast_agreement: "supports" | "partial" | "low_forecast_context" | "unavailable";
+  forecast_note: string;
+  signals: string[];
+  priority_unaffected_by_forecast: boolean;
+  authority_note: string;
+}
+
+export interface ResponseTimeStageMetric {
+  key: string;
+  label: string;
+  sample_count: number;
+  status: "empty" | "insufficient_sample" | "ok";
+  median_minutes: number | null;
+  mean_minutes: number | null;
+  min_minutes: number | null;
+  max_minutes: number | null;
+  samples_minutes: number[];
+}
+
+export interface ResponseTimeCohort {
+  total_incidents: number;
+  stages: ResponseTimeStageMetric[];
+  note?: string;
+}
+
+export interface ResponseTimeMetricsResponse {
+  operational: ResponseTimeCohort;
+  demo: ResponseTimeCohort & { note: string };
+  minimum_sample_for_summary: number;
 }

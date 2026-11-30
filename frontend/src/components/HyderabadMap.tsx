@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { EvaluatedZone, Incident, ResponseTeam } from "@/lib/types";
+import type { EvaluatedZone, Incident, ReportedHotspot, ResponseTeam } from "@/lib/types";
 
 const HyderabadMapInner = dynamic(() => import("./HyderabadMapInner"), {
   ssr: false,
@@ -15,6 +15,7 @@ const HyderabadMapInner = dynamic(() => import("./HyderabadMapInner"), {
 export function HyderabadMap({
   zones,
   incidents = [],
+  hotspots = [],
   teams = [],
   highlightZoneId,
   height = 410,
@@ -22,6 +23,7 @@ export function HyderabadMap({
 }: {
   zones: EvaluatedZone[];
   incidents?: Incident[];
+  hotspots?: ReportedHotspot[];
   teams?: ResponseTeam[];
   highlightZoneId?: string;
   height?: number;
@@ -32,6 +34,7 @@ export function HyderabadMap({
       <HyderabadMapInner
         zones={zones}
         incidents={incidents}
+        hotspots={hotspots}
         teams={teams}
         highlightZoneId={highlightZoneId}
         height={height}
@@ -57,6 +60,9 @@ export function HyderabadMap({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <i className="w-2.5 h-2.5 rounded-full bg-[#123D2B] border border-[#F5C928]" /> Response Unit
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="w-2 h-2 rounded-full border border-dashed border-[#F59E0B] bg-[#F59E0B]/30" /> Reported Hotspots (Unconfirmed)
             </span>
           </>
         )}

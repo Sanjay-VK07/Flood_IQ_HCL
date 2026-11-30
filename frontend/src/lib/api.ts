@@ -29,6 +29,10 @@ import type {
   ZoneRaw,
   FloodModelStatus,
   PredictionHistoryRecord,
+  ResponseTimeMetricsResponse,
+  CredibilityCues,
+  OverdueCheckinAlert,
+  CheckinState,
 } from "./types";
 
 export const API_BASE =
@@ -244,7 +248,12 @@ export const api = {
   },
 
   getIncident: (id: string) =>
-    request<{ incident: Incident; priority_breakdown: PriorityBreakdown; timeline: IncidentUpdate[] }>(
+    request<{
+      incident: Incident;
+      priority_breakdown: PriorityBreakdown;
+      timeline: IncidentUpdate[];
+      credibility_cues?: CredibilityCues;
+    }>(
       `/api/incidents/${encodeURIComponent(id)}`
     ),
 
@@ -405,5 +414,40 @@ export const api = {
   getPredictionHistory: (zoneId?: string, limit = 20) =>
     request<PredictionHistoryRecord[]>(
       `/api/prediction/history?${zoneId ? `zone_id=${encodeURIComponent(zoneId)}&` : ""}limit=${limit}`
+    ),
+
+  getResponseTimeMetrics: () =>
+    request<ResponseTimeMetricsResponse>("/api/metrics/response-times"),
+
+  submitTeamCheckin: (
+    incidentId: string,
+    status: "OK" | "Delayed" | "Need Assistance",
+    note?: string
+  ) =>
+    request<{
+      checkin_id: string;
+      incident_id: string;
+      status: string;
+      checked_in_at: string;
+      is_late: boolean;
+      state: CheckinState;
+      timeline: IncidentUpdate[];
+    }>(`/api/team/incidents/${encodeURIComponent(incidentId)}/checkin`, {
+      method: "POST",
+      body: JSON.stringify({ status, note: note || null }),
+    }),
+
+  listCheckinAlerts: () =>
+    request<{ interval_minutes: number; tracking_mode: string; alerts: OverdueCheckinAlert[] }>(
+      "/api/checkins/alerts"
+    ),
+
+  acknowledgeCheckinAlert: (incidentId: string, note?: string) =>
+    request<{ incident_id: string; acknowledged_by: string; acknowledged_at: string; timeline: IncidentUpdate[] }>(
+      `/api/incidents/${encodeURIComponent(incidentId)}/checkin-alert/acknowledge`,
+      {
+        method: "POST",
+        body: JSON.stringify({ note: note || null }),
+      }
     ),
 };

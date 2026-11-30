@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from ai_engine import (
+    compute_report_credibility_cues,
     detect_likely_duplicate,
     get_adaptive_followup_questions,
     get_ai_status,
@@ -50,20 +51,26 @@ from config import (
     PRIORITY_WEIGHT_STRANDED,
     PRIORITY_WEIGHT_VULNERABILITY,
     RAINFALL_NORM_CEILING,
+    RESPONDER_CHECKIN_INTERVAL_MINUTES,
     RISK_WEIGHT_DRAINAGE,
     RISK_WEIGHT_LOWLYING,
     RISK_WEIGHT_RAINFALL,
     STATUS_TRANSITIONS,
 )
 from database import (
+    acknowledge_checkin_alert,
+    compute_response_time_metrics,
     create_incident,
     create_advisory,
     deactivate_advisory,
     execute_mission_action,
+    get_checkin_state_for_incident,
     get_incident,
     get_incident_by_client_id,
     get_incident_by_tracking,
     get_incident_updates,
+    get_overdue_checkin_alerts,
+    get_reported_waterlogging_hotspots,
     get_response_teams,
     get_user_by_email,
     get_zones,
@@ -73,6 +80,7 @@ from database import (
     list_incidents_for_citizen,
     list_incidents_for_team,
     list_preparedness_checklists,
+    record_team_checkin,
     reset_demo_data,
     sync_zone_preparedness,
     toggle_preparedness_action,
@@ -597,9 +605,18 @@ def get_dashboard(
             )
         ],
         "incidents": incidents,
+        "hotspots": get_reported_waterlogging_hotspots(),
         "teams": teams,
         "recent_activity": recent_events[:10],
     }
+
+
+@app.get("/api/hotspots")
+def api_get_hotspots(
+    min_reports: int = Query(default=3, ge=2, le=20),
+) -> list[dict[str, Any]]:
+    """Return anonymized area-level reported waterlogging hotspots (clusters < min_reports suppressed)."""
+    return get_reported_waterlogging_hotspots(min_reports=min_reports)
 
 
 @app.get("/api/zones")
@@ -846,9 +863,81 @@ def api_team_incidents(
             inc["zone_name"] = z["zone_name"]
             inc["zone_latitude"] = z["latitude"]
             inc["zone_longitude"] = z["longitude"]
+        inc["checkin_state"] = get_checkin_state_for_incident(inc)
     return {
         "team": teams.get(team_id),
         "incidents": incs,
+        "checkin_interval_minutes": RESPONDER_CHECKIN_INTERVAL_MINUTES,
+    }
+
+
+class TeamCheckinRequest(BaseModel):
+    status: str = Field(..., pattern="^(OK|Delayed|Need Assistance)$")
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+class CheckinAlertAckRequest(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+@app.post("/api/team/incidents/{incident_id}/checkin")
+def api_team_checkin(
+    incident_id: str,
+    payload: TeamCheckinRequest,
+    user: dict[str, Any] = Depends(require_roles("response_team")),
+) -> dict[str, Any]:
+    team_id = user.get("team_id")
+    if not team_id:
+        raise HTTPException(status_code=403, detail="User is not linked to a response team.")
+    inc = get_incident(incident_id)
+    if not inc:
+        raise HTTPException(status_code=404, detail=f"Incident '{incident_id}' not found")
+    if inc.get("assigned_team_id") != team_id:
+        raise HTTPException(status_code=403, detail="Response teams can only check in for incidents assigned to their team.")
+    try:
+        res = record_team_checkin(
+            incident_id=incident_id,
+            team_id=team_id,
+            status=payload.status,
+            note=payload.note,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return {
+        **res,
+        "timeline": get_incident_updates(incident_id),
+    }
+
+
+@app.get("/api/checkins/alerts")
+def api_get_checkin_alerts(
+    _user: dict[str, Any] = Depends(require_roles("authority")),
+) -> dict[str, Any]:
+    return {
+        "interval_minutes": RESPONDER_CHECKIN_INTERVAL_MINUTES,
+        "tracking_mode": "manual_checkin_only",
+        "alerts": get_overdue_checkin_alerts(),
+    }
+
+
+@app.post("/api/incidents/{incident_id}/checkin-alert/acknowledge")
+def api_acknowledge_checkin_alert(
+    incident_id: str,
+    payload: CheckinAlertAckRequest,
+    user: dict[str, Any] = Depends(require_roles("authority")),
+) -> dict[str, Any]:
+    officer_label = user.get("full_name") or user.get("email") or user.get("user_id") or "Duty Officer"
+    try:
+        res = acknowledge_checkin_alert(
+            incident_id=incident_id,
+            officer_label=officer_label,
+            note=payload.note,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {
+        **res,
+        "timeline": get_incident_updates(incident_id),
     }
 
 
@@ -1243,11 +1332,27 @@ def api_get_incident(
     if not inc:
         raise HTTPException(status_code=404, detail=f"Incident '{incident_id}' not found")
     _ensure_incident_access(inc, user)
-    return {
+    resp: dict[str, Any] = {
         "incident": inc,
         "priority_breakdown": _priority_breakdown_for_incident(inc),
         "timeline": get_incident_updates(incident_id),
     }
+    if user.get("role") == "authority":
+        zone_risk = None
+        try:
+            ctx = _evaluate_risk_context(None, False)
+            zone_risk = next(
+                (z for z in ctx.get("zones", []) if z.get("zone_id") == inc.get("zone_id")),
+                None,
+            )
+        except Exception:
+            zone_risk = None
+        resp["credibility_cues"] = compute_report_credibility_cues(
+            inc,
+            list_incidents(),
+            zone_risk=zone_risk,
+        )
+    return resp
 
 
 @app.post("/api/incidents/{incident_id}/triage")
@@ -1439,6 +1544,14 @@ def api_get_timeline(
         raise HTTPException(status_code=404, detail=f"Incident '{incident_id}' not found")
     _ensure_incident_access(inc, user)
     return get_incident_updates(incident_id)
+
+
+@app.get("/api/metrics/response-times")
+def api_response_time_metrics(
+    _user: dict[str, Any] = Depends(require_roles("authority")),
+) -> dict[str, Any]:
+    """Return stage-to-stage elapsed times separated between operational and demo records."""
+    return compute_response_time_metrics()
 
 
 @app.post("/api/demo/reset")

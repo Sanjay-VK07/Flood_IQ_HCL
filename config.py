@@ -39,6 +39,7 @@ OPEN_METEO_BASE_URL: str = os.getenv("OPEN_METEO_BASE_URL", "https://api.open-me
 WEATHER_API_KEY: str = os.getenv("WEATHER_API_KEY", "")
 WEATHER_API_TIMEOUT: int = int(os.getenv("WEATHER_API_TIMEOUT", "10"))
 FORECAST_STALE_MAX_AGE_SECONDS: int = int(os.getenv("FORECAST_STALE_MAX_AGE_SECONDS", "21600"))
+RESPONDER_CHECKIN_INTERVAL_MINUTES: int = max(1, int(os.getenv("RESPONDER_CHECKIN_INTERVAL_MINUTES", "15")))
 
 # ---------------------------------------------------------------------------
 # Offline / Demo Mode

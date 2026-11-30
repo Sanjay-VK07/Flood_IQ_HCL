@@ -35,3 +35,14 @@ Status taxonomy:
 - **Preview Deployment & Lighthouse:**
   - `lighthouse` CLI is not installed in this environment (`NOT TESTED`).
   - Branch `floodiq-verification-and-resilience` is pushed to GitHub; deploying a Vercel/Render preview of this branch will expose `/api/triage/follow-up` and the Control Room updates on the cloud URLs as well.
+
+---
+
+## Operational Workflow & Safety Improvements (Implemented on `main`)
+
+| Feature | Status | Implementation & Verification | What Is Real vs Future Idea |
+| :--- | :--- | :--- | :--- |
+| **1. Persisted Response-Time Metrics** | **BUILT-VERIFIED** | `database.py` (`compute_response_time_metrics`), `api.py` (`GET /api/metrics/response-times`), `frontend/src/app/history/page.tsx`. Tested in `tests/test_operations_improvements.py`. | **Real:** Stage-to-stage elapsed times derived strictly from persisted `incidents.created_at` and `incident_updates.updated_at`; operational and demo/seeded cohorts are strictly separated; sample count `n` shown everywhere; averages withheld for `n < 3`. **Future:** Exportable SLA trend charts across multi-month archives. |
+| **2. Report Credibility Cues** | **BUILT-VERIFIED** | `ai_engine.py` (`compute_report_credibility_cues`), `api.py` (`GET /api/incidents/{id}` for `authority`), `frontend/src/app/control-room/page.tsx`. Tested in `tests/test_operations_improvements.py`. | **Real:** Advisory duplicate, nearby/same-zone corroboration, and forecast-context signals with neutral labels; immediate life-safety escalation regardless of forecast/duplicates; low forecast never reduces priority. **Future:** Verified municipal sensor/CCTV cross-checks. |
+| **3. Reported Waterlogging Hotspots** | **BUILT-VERIFIED** | `database.py` (`get_reported_waterlogging_hotspots`), `api.py` (`GET /api/hotspots`, `GET /api/dashboard`), `frontend/src/components/HyderabadMapInner.tsx`. Tested in `tests/test_operations_improvements.py`. | **Real:** Aggregates open reports with coordinates onto a 2-decimal (~1.1 km) grid, suppresses clusters `< 3` reports, omits all PII/incident IDs, and labels as unconfirmed reported hotspots. **Future:** Time-decay weighting and street-network snapping. |
+| **4. Responder Safety Check-In** | **BUILT-VERIFIED** | `config.py` (`RESPONDER_CHECKIN_INTERVAL_MINUTES`), `database.py` (`team_checkins`, `checkin_alert_acknowledgements`), `api.py` (`/api/team/incidents/{id}/checkin`, `/api/checkins/alerts`, `/api/incidents/{id}/checkin-alert/acknowledge`), `team/page.tsx`, `control-room/page.tsx`. Tested in `tests/test_operations_improvements.py`. | **Real:** Manual team check-ins logged to timeline, configurable interval, overdue officer alerts, late check-ins, and officer alert acknowledgement. **Not included by design:** Continuous GPS tracking or automatic rescue dispatch. |
