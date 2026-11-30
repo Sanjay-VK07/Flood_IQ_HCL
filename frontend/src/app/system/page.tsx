@@ -3,7 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { SystemStatusResponse } from "@/lib/types";
+
 import { Badge } from "@/components/Badge";
+
+/** Metrics arrive as "<name>_at_0.5" from the trained bundle; older keys used "_at_05". */
+function at05(metrics: Record<string, unknown> | undefined, name: string): number {
+  if (!metrics) return 0;
+  return Number(metrics[`${name}_at_0.5`] ?? metrics[`${name}_at_05`] ?? 0);
+}
 
 export default function SystemInfoPage() {
   const [status, setStatus] = useState<SystemStatusResponse | null>(null);
@@ -111,7 +118,7 @@ export default function SystemInfoPage() {
               <div className="text-[11px]">
                 ROC-AUC: <b className="text-[var(--text-primary)]">{ml.metrics?.roc_auc?.toFixed(4) ?? "—"}</b>
                 {" · "}PR-AUC: <b className="text-[var(--text-primary)]">{ml.metrics?.pr_auc?.toFixed(4) ?? "—"}</b>
-                {" · "}Recall: <b className="text-[var(--accent)]">{(Number(ml.metrics?.recall_at_05 ?? 0) * 100).toFixed(1)}%</b>
+                {" · "}Recall: <b className="text-[var(--accent)]">{(at05(ml.metrics, "recall") * 100).toFixed(1)}%</b>
               </div>
               <div className="text-[11px]">
                 Trained on <b className="text-[var(--text-primary)]">{ml.training_rows_used?.toLocaleString()}</b> records (Split cutoff: 2020-01-01)
@@ -155,7 +162,7 @@ export default function SystemInfoPage() {
                   <th className="py-2">Confusion Matrix (TP / FP / TN / FN)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1E384D]/70 text-[#D9E3F2]">
+              <tbody className="divide-y divide-[var(--border-hairline)] text-[var(--text-primary)]">
                 {[
                   { key: "logistic_regression", name: "Logistic Regression (StandardScaler Baseline)", tag: "Baseline" },
                   { key: "random_forest", name: "Random Forest Classifier (Tuned 200 Trees)", tag: "Candidate" },
@@ -175,13 +182,13 @@ export default function SystemInfoPage() {
                         <Badge tone={isSelected ? "accent" : "blue"}>{row.tag}</Badge>
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap font-bold text-[var(--accent)]">
-                        {(Number(m.recall_at_05 ?? 0) * 100).toFixed(1)}%
+                        {(at05(m, "recall") * 100).toFixed(1)}%
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
-                        {(Number(m.precision_at_05 ?? 0) * 100).toFixed(1)}%
+                        {(at05(m, "precision") * 100).toFixed(1)}%
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
-                        {Number(m.f1_at_05 ?? 0).toFixed(4)}
+                        {at05(m, "f1").toFixed(4)}
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
                         {Number(m.roc_auc ?? 0).toFixed(4)}
@@ -257,7 +264,7 @@ export default function SystemInfoPage() {
 
       {/* Missing Environmental Data & Integration Plan */}
       {missingPlans.length > 0 && (
-        <div className="p-4 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#FF9B48] space-y-3">
+        <div className="p-4 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#D08A4A] space-y-3">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-1.5">
             <div>
               <h2 className="text-[14px] font-bold text-[var(--text-primary)]">
@@ -275,7 +282,7 @@ export default function SystemInfoPage() {
               <div key={plan.feature} className="p-3 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-1 text-[12px]">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[var(--text-primary)]">{plan.feature}</span>
-                  <span className="text-[10.5px] text-[#FF9B48] uppercase tracking-wider font-semibold">{plan.status}</span>
+                  <span className="text-[10.5px] text-[#8A4A12] dark:text-[#DDA05F] uppercase tracking-wider font-semibold">{plan.status}</span>
                 </div>
                 <div className="text-[11.5px] text-[var(--text-secondary)]">
                   <b className="text-[var(--text-primary)]">Current Handling:</b> {plan.current_handling}
