@@ -11,8 +11,10 @@
 FloodIQ connects three roles through one **Next.js** frontend (`frontend/`), one **FastAPI** backend (`api.py`), and one shared **SQLite** database (`floodiq.db`):
 
 1. **Citizen Portal (`/citizen`)**: Neighborhood risk advisories, emergency reporting with optional image upload and guest tracking (`TRK-...`), `My Reports`, and safety guidance.
-2. **Municipal Authority Portal (`/`, `/risk`, `/preparedness`, `/report`, `/control-room`, `/history`, `/system`)**: Command Center, catchment risk assessment, preparedness checklists, incident intake, human-approved dispatch, audit timelines, and system diagnostics.
+2. **Municipal Authority Portal (`/`, `/hazards`, `/risk`, `/preparedness`, `/report`, `/control-room`, `/comms`, `/history`, `/system`)**: All-hazard command (flood + heatwave + earthquake), catchment risk assessment, preparedness checklists, incident intake, human-approved dispatch, no-tower relay and voice intake, audit timelines, and system diagnostics. The control room separates **Emergency** and **Civic restoration** queues; citizens without network can still report from `/citizen/offline` over SMS.
 3. **Emergency Response Team Portal (`/team`)**: Scoped dispatch queue for assigned units, assignment acknowledgement, on-scene progress updates, field notes, and mission resolution.
+
+> Multi-hazard, no-tower relay, and voice-intake details (including honesty boundaries and demo steps) are in [`MULTI_HAZARD.md`](MULTI_HAZARD.md). Civic restoration (fallen trees, waterlogging, blocked drainage, road and electrical hazards) on the same incident pipeline is documented in [`CIVIC_RESTORATION.md`](CIVIC_RESTORATION.md).
 
 ---
 
@@ -152,6 +154,10 @@ On `/login`, select a role tab (`Citizen`, `Municipal Authority`, `Response Team
 | **Municipal Authority** | Duty Officer Verma | `authority@floodiq.demo` | `Authority@123` | `/` |
 | **Response Team** | Water Rescue Bravo (`wrt_02`) | `bravo@floodiq.demo` | `Team@123` | `/team` |
 | **Response Team (Alt)** | Water Rescue Alpha (`wrt_01`) | `alpha@floodiq.demo` | `Team@123` | `/team` |
+| **Civic Crew** | Tree Clearing Crew (`mnt_tree_01`) | `trees@floodiq.demo` | `Team@123` | `/team` |
+| **Civic Crew** | Drainage Response Crew (`mnt_drain_01`) | `drain@floodiq.demo` | `Team@123` | `/team` |
+| **Civic Crew** | Road Maintenance Crew (`mnt_road_01`) | `roads@floodiq.demo` | `Team@123` | `/team` |
+| **Civic Crew** | Electrical Maintenance Crew (`mnt_elec_01`) | `electrical@floodiq.demo` | `Team@123` | `/team` |
 
 ---
 

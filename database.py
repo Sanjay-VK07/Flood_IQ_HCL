@@ -76,6 +76,8 @@ CREATE TABLE IF NOT EXISTS incidents (
     description         TEXT NOT NULL,
     location_text       TEXT NOT NULL DEFAULT '',
     reported_category   TEXT NOT NULL DEFAULT 'Other',
+    request_type        TEXT NOT NULL DEFAULT 'emergency'
+        CHECK(request_type IN ('emergency', 'civic')),
     reported_urgency    TEXT DEFAULT NULL
         CHECK(reported_urgency IS NULL OR reported_urgency IN ('Critical', 'High', 'Medium', 'Low')),
     people_affected     INTEGER NOT NULL DEFAULT 0,
@@ -181,6 +183,26 @@ CREATE TABLE IF NOT EXISTS preparedness_actions (
     completed_by    TEXT DEFAULT NULL,
     completed_at    TEXT DEFAULT NULL
 );
+
+-- No-tower relay packets (SMS / LoRa mesh / satellite store-and-forward).
+CREATE TABLE IF NOT EXISTS relay_packets (
+    packet_id          TEXT PRIMARY KEY,
+    hazard             TEXT NOT NULL DEFAULT 'flood',
+    transport          TEXT NOT NULL DEFAULT 'sms',
+    zone_id            TEXT DEFAULT NULL,
+    reported_category  TEXT DEFAULT NULL,
+    urgency            TEXT DEFAULT NULL,
+    latitude           REAL DEFAULT NULL,
+    longitude          REAL DEFAULT NULL,
+    people_affected    INTEGER DEFAULT 0,
+    message            TEXT DEFAULT '',
+    hops               INTEGER DEFAULT 0,
+    raw_packet         TEXT NOT NULL,
+    incident_id        TEXT DEFAULT NULL,
+    status             TEXT NOT NULL DEFAULT 'received',
+    received_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_relay_received_at ON relay_packets(received_at DESC);
 """
 
 
@@ -210,6 +232,10 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
     )
     if not needs_rebuild:
         # Lightweight additive migrations for already-conforming DBs.
+        if "request_type" not in cols:
+            conn.execute(
+                "ALTER TABLE incidents ADD COLUMN request_type TEXT NOT NULL DEFAULT 'emergency'"
+            )
         if "reported_urgency" not in cols:
             conn.execute(
                 "ALTER TABLE incidents ADD COLUMN reported_urgency TEXT DEFAULT NULL "
@@ -249,6 +275,8 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             description         TEXT NOT NULL,
             location_text       TEXT NOT NULL DEFAULT '',
             reported_category   TEXT NOT NULL DEFAULT 'Other',
+            request_type        TEXT NOT NULL DEFAULT 'emergency'
+                CHECK(request_type IN ('emergency', 'civic')),
             reported_urgency    TEXT DEFAULT NULL
                 CHECK(reported_urgency IS NULL OR reported_urgency IN ('Critical', 'High', 'Medium', 'Low')),
             people_affected     INTEGER NOT NULL DEFAULT 0,
@@ -279,6 +307,7 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         """INSERT INTO incidents_new (
                incident_id, zone_id, description, location_text, reported_category,
+               request_type,
                people_affected, ai_category, ai_urgency, vulnerable_flag,
                vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
                ai_rationale, triage_mode, priority_score, operator_priority,
@@ -286,6 +315,7 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
            )
            SELECT
                incident_id, zone_id, description, location_text, reported_category,
+               'emergency',
                people_affected, ai_category, ai_urgency, vulnerable_flag,
                vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
                ai_rationale,
@@ -320,6 +350,7 @@ def init_db(db_path: str | None = None) -> None:
             "ON incidents(client_report_id) WHERE client_report_id IS NOT NULL"
         )
         _seed_if_empty(conn)
+        _ensure_civic_teams_and_users(conn)
         conn.commit()
     finally:
         conn.close()
@@ -385,9 +416,9 @@ def _seed_if_empty(conn: sqlite3.Connection) -> None:
                    (incident_id, zone_id, description, location_text, reported_category,
                     people_affected, ai_category, ai_urgency, vulnerable_flag,
                     vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
-                    ai_rationale, triage_mode, priority_score, status,
-                    created_by_user_id, reporter_type, tracking_code, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    ai_rationale, triage_mode, priority_score,                     status,
+                    request_type, created_by_user_id, reporter_type, tracking_code, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (inc_id, inc["zone_id"], inc["description"], inc["location_text"],
                  inc["reported_category"], inc["people_affected"],
                  inc["ai_category"], inc["ai_urgency"],
@@ -400,6 +431,7 @@ def _seed_if_empty(conn: sqlite3.Connection) -> None:
                  inc.get("triage_mode", "seeded"),
                  inc.get("priority_score", 0),
                  inc.get("status", "Triaged"),
+                 inc.get("request_type", "emergency"),
                  owner_id, "seeded", trk_code, now, now),
             )
             # Record initial triage update
@@ -410,6 +442,40 @@ def _seed_if_empty(conn: sqlite3.Connection) -> None:
                 (_generate_update_id(), inc_id, "New", inc.get("status", "Triaged"),
                  "Seeded demo incident — pre-triaged for demonstration", now),
             )
+
+
+def _ensure_civic_teams_and_users(conn: sqlite3.Connection) -> None:
+    """Idempotently add municipal maintenance crews and their demo logins.
+
+    Runs on every startup so databases created before the civic extension pick
+    up the new teams without a destructive reseed.
+    """
+    seed = _load_json(SEED_DATA_PATH)
+    for t in seed.get("response_teams", []):
+        conn.execute(
+            """INSERT OR IGNORE INTO response_teams
+               (team_id, team_name, specialty, base_zone, latitude, longitude, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (t["team_id"], t["team_name"], t["specialty"], t["base_zone"],
+             t["latitude"], t["longitude"], t.get("status", "Available")),
+        )
+
+    municipal_users = [
+        ("usr_team_tree01", "trees@floodiq.demo", "Tree Clearing Crew Lead", "mnt_tree_01"),
+        ("usr_team_drain01", "drain@floodiq.demo", "Drainage Crew Lead", "mnt_drain_01"),
+        ("usr_team_road01", "roads@floodiq.demo", "Road Maintenance Lead", "mnt_road_01"),
+        ("usr_team_elec01", "electrical@floodiq.demo", "Electrical Crew Lead", "mnt_elec_01"),
+    ]
+    now_u = _now_iso()
+    for uid, email, name, team_id in municipal_users:
+        exists = conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone()
+        if exists:
+            continue
+        conn.execute(
+            """INSERT INTO users (user_id, email, full_name, role, team_id, password_hash, created_at)
+               VALUES (?, ?, ?, 'response_team', ?, ?, ?)""",
+            (uid, email, name, team_id, _hash_password_pbkdf2("Team@123"), now_u),
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -449,6 +515,7 @@ def create_incident(payload: dict, db_path: str | None = None) -> str:
         conn.execute(
             """INSERT INTO incidents
                (incident_id, zone_id, description, location_text, reported_category,
+                request_type,
                 reported_urgency, people_affected, ai_category, ai_urgency, vulnerable_flag,
                 vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
                 ai_rationale, triage_mode, priority_score, operator_priority,
@@ -457,13 +524,14 @@ def create_incident(payload: dict, db_path: str | None = None) -> str:
                 latitude, longitude, report_language, voice_audio_path, voice_audio_mime,
                 voice_duration_sec, voice_size_bytes, voice_transcript,
                 voice_transcript_status, voice_transcript_confidence)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 inc_id,
                 payload["zone_id"],
                 payload["description"],
                 payload.get("location_text", ""),
                 payload.get("reported_category", "Other"),
+                payload.get("request_type", "emergency"),
                 payload.get("reported_urgency"),
                 payload.get("people_affected", 0),
                 payload.get("ai_category"),
@@ -538,6 +606,9 @@ def list_incidents(filters: dict | None = None, db_path: str | None = None) -> l
             if "zone_id" in filters:
                 query += " AND zone_id = ?"
                 params.append(filters["zone_id"])
+            if "request_type" in filters:
+                query += " AND request_type = ?"
+                params.append(filters["request_type"])
             if "min_priority" in filters:
                 query += " AND priority_score >= ?"
                 params.append(filters["min_priority"])
@@ -788,9 +859,9 @@ def reset_demo_data(db_path: str | None = None) -> None:
                    (incident_id, zone_id, description, location_text, reported_category,
                     people_affected, ai_category, ai_urgency, vulnerable_flag,
                     vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
-                    ai_rationale, triage_mode, priority_score, status,
-                    created_by_user_id, reporter_type, tracking_code, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    ai_rationale, triage_mode, priority_score,                     status,
+                    request_type, created_by_user_id, reporter_type, tracking_code, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (inc_id, inc["zone_id"], inc["description"], inc["location_text"],
                  inc["reported_category"], inc["people_affected"],
                  inc["ai_category"], inc["ai_urgency"],
@@ -803,6 +874,7 @@ def reset_demo_data(db_path: str | None = None) -> None:
                  inc.get("triage_mode", "seeded"),
                  inc.get("priority_score", 0),
                  inc.get("status", "Triaged"),
+                 inc.get("request_type", "emergency"),
                  owner_id, "seeded", trk_code, now, now),
             )
             conn.execute(

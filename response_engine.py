@@ -29,6 +29,9 @@ import math
 from typing import Any, Dict, List, Optional, Tuple
 
 from config import (
+    CIVIC_ELECTRICAL_CEILING,
+    CIVIC_PRIORITY_CEILING,
+    CIVIC_TEAM_ELIGIBILITY,
     PRIORITY_WEIGHT_SEVERITY,
     PRIORITY_WEIGHT_STRANDED,
     PRIORITY_WEIGHT_VULNERABILITY,
@@ -53,6 +56,47 @@ def classify_priority(score: float) -> str:
         return "High"
     else:
         return "Critical"
+
+
+def is_team_eligible(category: str, team_specialty: str) -> bool:
+    """Civic categories are restricted to their municipal specialty.
+
+    Emergency categories stay eligible for any available unit (existing behaviour).
+    """
+    required = CIVIC_TEAM_ELIGIBILITY.get(category)
+    if required is None:
+        return True
+    return team_specialty in required
+
+
+def apply_priority_cap(
+    priority_result: Dict[str, Any], request_type: str, category: str
+) -> Dict[str, Any]:
+    """Hard guarantee that civic work cannot outrank a life-safety emergency.
+
+    Ordinary civic requests are capped at 49 (below the High band). Live-electrical
+    hazards keep a 74 ceiling because they are genuinely dangerous, but still sit
+    below Critical rescue/medical dispatch.
+    """
+    if request_type != "civic":
+        return priority_result
+    ceiling = (
+        CIVIC_ELECTRICAL_CEILING
+        if category == "Electrical Hazard"
+        else CIVIC_PRIORITY_CEILING
+    )
+    if priority_result["priority_score"] <= ceiling:
+        return priority_result
+    capped = dict(priority_result)
+    capped["priority_score"] = ceiling
+    capped["priority_band"] = classify_priority(ceiling)
+    capped["priority_capped"] = True
+    capped["priority_rationale"] = (
+        f"Priority {ceiling:.0f}/100 ({capped['priority_band']}) — capped so civic "
+        "restoration cannot outrank a life-safety emergency. "
+        + priority_result["priority_rationale"]
+    )
+    return capped
 
 
 def calculate_priority(triage_result: Dict[str, Any]) -> Dict[str, Any]:
@@ -216,6 +260,12 @@ def _specialty_match_score(incident_category: str, team_specialty: str) -> Tuple
     Calculate specialty compatibility score (0–50).
     Returns (score, reason).
     """
+    required_specialties = CIVIC_TEAM_ELIGIBILITY.get(incident_category)
+    if required_specialties is not None:
+        if team_specialty in required_specialties:
+            return 50.0, f"Required {team_specialty} crew for {incident_category}"
+        return 0.0, "Not eligible for this civic work type"
+
     if incident_category == "Water Rescue":
         if team_specialty == "Water Rescue":
             return 50.0, "Direct specialty match for water rescue operations"
@@ -287,7 +337,25 @@ def recommend_team(
             "match_reason": "No response teams are currently Available. All units assigned or offline.",
             "alternatives": [],
             "available_team_count": 0,
+            "eligible_team_count": 0,
         }
+
+    eligible_teams = [
+        t for t in available_teams if is_team_eligible(category, t.get("specialty", ""))
+    ]
+    if not eligible_teams:
+        required = sorted(CIVIC_TEAM_ELIGIBILITY.get(category, set()))
+        return {
+            "recommended_team": None,
+            "match_reason": (
+                f"No available crew is eligible for '{category}'. Required specialty: "
+                f"{', '.join(required) or 'n/a'}. Escalate or request mutual aid."
+            ),
+            "alternatives": [],
+            "available_team_count": len(available_teams),
+            "eligible_team_count": 0,
+        }
+    available_teams = eligible_teams
 
     scored_candidates = []
 
@@ -363,6 +431,7 @@ def recommend_team(
         },
         "alternatives": alternatives,
         "available_team_count": len(available_teams),
+        "eligible_team_count": len(available_teams),
     }
 
 
@@ -397,10 +466,15 @@ def allocate_teams(
         }
     """
     available = [t for t in teams if t.get("status") == "Available"]
-    # Highest priority first; tie-break oldest first (created_at ascending if present).
+    # Emergencies are always served before civic work, then highest priority first;
+    # tie-break oldest first (created_at ascending if present).
     ordered = sorted(
         incidents,
-        key=lambda i: (-float(i.get("priority_score", 0) or 0), str(i.get("created_at", ""))),
+        key=lambda i: (
+            i.get("request_type", "emergency") != "emergency",
+            -float(i.get("priority_score", 0) or 0),
+            str(i.get("created_at", "")),
+        ),
     )
 
     remaining = list(available)
@@ -415,20 +489,28 @@ def allocate_teams(
         if (inc_lat is None or inc_lon is None) and zone_coords and inc_zone in zone_coords:
             inc_lat, inc_lon = zone_coords[inc_zone]
 
-        if not remaining:
+        eligible_remaining = [
+            t for t in remaining if is_team_eligible(category, t.get("specialty", ""))
+        ]
+        if not eligible_remaining:
+            required = sorted(CIVIC_TEAM_ELIGIBILITY.get(category, set()))
             unassigned.append({
                 "incident_id": inc.get("incident_id"),
                 "priority_score": inc.get("priority_score", 0),
                 "zone_id": inc_zone,
                 "ai_category": category,
-                "reason": "No available team remaining — escalate / request mutual aid.",
+                "reason": (
+                    f"No eligible {', '.join(required)} crew available — escalate / request mutual aid."
+                    if required
+                    else "No available team remaining — escalate / request mutual aid."
+                ),
             })
             continue
 
         best = None
         best_score = -1.0
         best_meta = None
-        for team in remaining:
+        for team in eligible_remaining:
             spec_score, spec_reason = _specialty_match_score(category, team.get("specialty", ""))
             t_lat = team.get("latitude", 17.385)
             t_lon = team.get("longitude", 78.4867)

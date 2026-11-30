@@ -59,7 +59,8 @@ class TestInitialization:
     def test_response_teams_are_seeded(self, db_path):
         """Response teams should be seeded."""
         teams = get_response_teams(db_path)
-        assert len(teams) == 5
+        assert len(teams) == 9
+        assert {"Tree Clearing", "Drainage", "Road Maintenance", "Electrical Maintenance"} <= {t["specialty"] for t in teams}
         specialties = {t["specialty"] for t in teams}
         assert "Water Rescue" in specialties
         assert "Medical Emergency" in specialties
@@ -75,7 +76,8 @@ class TestInitialization:
         zones = get_zones(db_path)
         assert len(zones) == 5
         teams = get_response_teams(db_path)
-        assert len(teams) == 5
+        assert len(teams) == 9
+        assert {"Tree Clearing", "Drainage", "Road Maintenance", "Electrical Maintenance"} <= {t["specialty"] for t in teams}
 
     def test_zone_fields(self, db_path):
         """Each zone should have all required fields."""

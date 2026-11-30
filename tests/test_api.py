@@ -38,7 +38,7 @@ def test_health_and_dashboard_and_zones(client):
     assert data["weather"]["rainfall_mm"] == 100.0
     assert len(data["zones"]) == 5
     assert len(data["incidents"]) == 2
-    assert len(data["teams"]) == 5
+    assert len(data["teams"]) == 9
 
     zones_resp = client.get("/api/zones")
     assert zones_resp.status_code == 200

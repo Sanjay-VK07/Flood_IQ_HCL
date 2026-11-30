@@ -38,7 +38,10 @@ from auth import (
     verify_password,
 )
 from config import (
+    ALL_INCIDENT_CATEGORIES,
+    CIVIC_CATEGORIES,
     INCIDENT_CATEGORIES,
+    REQUEST_TYPES,
     OFFLINE_MODE,
     PRIORITY_WEIGHT_HAZARD,
     PRIORITY_WEIGHT_PEOPLE,
@@ -73,7 +76,14 @@ from database import (
     toggle_preparedness_action,
     update_incident_workflow,
 )
-from response_engine import allocate_teams, calculate_priority, recommend_team, haversine_distance
+from response_engine import (
+    allocate_teams,
+    apply_priority_cap,
+    calculate_priority,
+    haversine_distance,
+    is_team_eligible,
+    recommend_team,
+)
 from risk_engine import calculate_risk_score, evaluate_zones, get_prep_checklist, get_risk_summary, normalize_rainfall
 from data_pipeline import (
     TRAINING_CSV_PATH,
@@ -83,6 +93,15 @@ from data_pipeline import (
 from geo_context import get_rainviewer_radar, get_zone_osm_context
 from weather import get_forecast_for_zones, get_rainfall_for_zones, get_weather_status
 from ml_engine import get_model_status, predict_flood_likelihood
+from multi_hazard_engine import HAZARD_LABELS, build_overview, get_hazard_guidance
+from relay_engine import (
+    build_packet,
+    get_packet,
+    insert_packet,
+    list_packets,
+    parse_packet,
+    relay_config,
+)
 
 
 @asynccontextmanager
@@ -133,6 +152,7 @@ class CreateIncidentRequest(BaseModel):
     description: str = Field(..., min_length=3)
     location_text: str = ""
     reported_category: str = "Other"
+    request_type: str = Field(default="emergency", max_length=16)
     reported_urgency: Optional[str] = None
     people_affected: int = Field(default=0, ge=0, le=1000)
     photo_data_url: Optional[str] = Field(default=None, max_length=700000)
@@ -305,8 +325,9 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
 
 
 def _priority_breakdown_for_incident(inc: dict[str, Any]) -> dict[str, Any]:
-    return calculate_priority({
-        "ai_category": inc.get("ai_category") or inc.get("reported_category") or "Other",
+    category = inc.get("ai_category") or inc.get("reported_category") or "Other"
+    result = calculate_priority({
+        "ai_category": category,
         "ai_urgency": inc.get("ai_urgency") or "Medium",
         "people_affected": inc.get("people_affected", 0),
         "vulnerable_flag": bool(inc.get("vulnerable_flag")),
@@ -314,6 +335,7 @@ def _priority_breakdown_for_incident(inc: dict[str, Any]) -> dict[str, Any]:
         "unable_to_evacuate": bool(inc.get("unable_to_evacuate")),
         "immediate_hazard": bool(inc.get("immediate_hazard")),
     })
+    return apply_priority_cap(result, inc.get("request_type", "emergency"), category)
 
 
 def _assigned_team_view(
@@ -650,6 +672,7 @@ def api_toggle_preparedness_action(
 def api_list_incidents(
     status: Optional[str] = Query(default=None),
     zone_id: Optional[str] = Query(default=None),
+    request_type: Optional[str] = Query(default=None),
     _user: dict[str, Any] = Depends(require_roles("authority")),
 ) -> list[dict[str, Any]]:
     filters: dict[str, Any] = {}
@@ -657,6 +680,8 @@ def api_list_incidents(
         filters["status"] = status
     if zone_id and zone_id != "All":
         filters["zone_id"] = zone_id
+    if request_type and request_type != "All":
+        filters["request_type"] = request_type
     return list_incidents(filters or None)
 
 
@@ -673,7 +698,7 @@ def api_export_incidents(
     columns = [
         "incident_id", "created_at", "updated_at", "status", "zone", "location_text",
         "reported_category", "reported_urgency", "ai_category", "ai_urgency",
-        "priority_score", "people_affected", "vulnerable_group", "stranded",
+        "request_type", "priority_score", "people_affected", "vulnerable_group", "stranded",
         "immediate_hazard", "assigned_team", "reporter_type", "tracking_code", "triage_mode",
     ]
     buf = io.StringIO()
@@ -691,6 +716,7 @@ def api_export_incidents(
             inc.get("reported_urgency") or "",
             inc.get("ai_category") or "",
             inc.get("ai_urgency") or "",
+            inc.get("request_type", "emergency"),
             inc.get("priority_score", ""),
             inc.get("people_affected", ""),
             inc.get("vulnerable_group", ""),
@@ -757,6 +783,7 @@ def api_public_track_incident(
             "zone_id": inc["zone_id"],
             "location_text": inc["location_text"],
             "reported_category": inc["reported_category"],
+            "request_type": inc.get("request_type", "emergency"),
             "ai_category": inc["ai_category"],
             "ai_urgency": inc["ai_urgency"],
             "status": inc["status"],
@@ -805,6 +832,7 @@ def _create_triaged_incident(
     latitude: Optional[float],
     longitude: Optional[float],
     report_language: str,
+    request_type: str = "emergency",
     user: Optional[dict[str, Any]],
     voice_audio_path: Optional[str] = None,
     voice_audio_mime: Optional[str] = None,
@@ -821,7 +849,9 @@ def _create_triaged_incident(
 
     _validate_photo_data_url(photo_data_url)
 
-    cat = reported_category if reported_category in INCIDENT_CATEGORIES else "Other"
+    request_type = request_type if request_type in REQUEST_TYPES else "emergency"
+    allowed_categories = INCIDENT_CATEGORIES if request_type == "emergency" else CIVIC_CATEGORIES
+    cat = reported_category if reported_category in allowed_categories else "Other"
     urgency_levels = {"Critical", "High", "Medium", "Low"}
     rep_urgency = reported_urgency if reported_urgency in urgency_levels else None
     zone_name = zone_map[zone_id]["zone_name"]
@@ -837,13 +867,30 @@ def _create_triaged_incident(
         location_text=location_text.strip(),
         people_affected=people_affected,
     )
-    priority_res = calculate_priority(triage_res)
+    if request_type == "civic":
+        # A civic request is classified by the reported municipal category, not by
+        # rescue triage. Trapped/stranded flags are cleared: those belong to the
+        # emergency queue, which the UI tells the citizen to use.
+        triage_res = dict(triage_res)
+        triage_res["ai_category"] = cat
+        triage_res["stranded"] = False
+        triage_res["unable_to_evacuate"] = False
+        if triage_res["ai_urgency"] in ("Critical", "High"):
+            triage_res["ai_urgency"] = "High"
+        triage_res["ai_rationale"] = (
+            f"Civic restoration request ({cat}). Routed to the municipal maintenance queue; "
+            "priority is capped below life-safety emergencies. " + triage_res["ai_rationale"]
+        )
+    priority_res = apply_priority_cap(
+        calculate_priority(triage_res), request_type, triage_res["ai_category"]
+    )
 
     inc_payload = {
         "zone_id": zone_id,
         "description": clean_desc,
         "location_text": location_text.strip(),
         "reported_category": cat,
+        "request_type": request_type,
         "reported_urgency": rep_urgency,
         "people_affected": triage_res["people_affected"],
         "ai_category": triage_res["ai_category"],
@@ -928,6 +975,7 @@ def api_create_incident(
         latitude=payload.latitude,
         longitude=payload.longitude,
         report_language=payload.report_language,
+        request_type=payload.request_type,
         user=user,
     )
 
@@ -985,6 +1033,7 @@ async def api_create_voice_incident(
     people_affected: int = Form(0),
     description: str = Form(""),
     report_language: str = Form("en"),
+    request_type: str = Form("emergency"),
     latitude: Optional[float] = Form(None),
     longitude: Optional[float] = Form(None),
     voice_duration_sec: Optional[float] = Form(None),
@@ -1048,6 +1097,7 @@ async def api_create_voice_incident(
             latitude=latitude,
             longitude=longitude,
             report_language=report_language,
+            request_type=request_type,
             user=user,
             voice_audio_path=stored_filename,
             voice_audio_mime=raw_mime,
@@ -1131,7 +1181,11 @@ def api_retriage_incident(
         location_text=inc.get("location_text", ""),
         people_affected=inc.get("people_affected", 0),
     )
-    priority_res = calculate_priority(triage_res)
+    priority_res = apply_priority_cap(
+        calculate_priority(triage_res),
+        inc.get("request_type", "emergency"),
+        inc.get("ai_category") or inc.get("reported_category") or "Other",
+    )
     return {
         "incident_id": incident_id,
         "triage": triage_res,
@@ -1190,6 +1244,16 @@ def api_approve_dispatch(
         raise HTTPException(status_code=404, detail=f"Response team '{payload.team_id}' not found")
 
     team_name = teams[payload.team_id]["team_name"]
+    if inc.get("request_type") == "civic":
+        category = inc.get("ai_category") or inc.get("reported_category") or "Other"
+        if not is_team_eligible(category, teams[payload.team_id].get("specialty", "")):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"{team_name} ({teams[payload.team_id].get('specialty')}) is not eligible "
+                    f"for '{category}'. Assign a crew with the required municipal specialty."
+                ),
+            )
     try:
         updated = update_incident_workflow(
             incident_id=incident_id,
@@ -1449,3 +1513,209 @@ def api_historical_weather(
             for _, r in recent.iterrows()
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# Multi-Hazard Command (Flood + Earthquake + Heatwave)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/hazards")
+def api_hazards(
+    rainfall_mm: Optional[float] = Query(default=None, ge=0.0, le=300.0),
+    use_simulation: bool = Query(default=False),
+    demo: bool = Query(default=False),
+    _user: dict[str, Any] = Depends(require_roles("authority")),
+) -> dict[str, Any]:
+    """Single-pane all-hazard assessment: real flood forecast plus live
+    heat (Open-Meteo) and seismic (USGS) signals, merged per zone.
+    `demo=true` swaps in clearly-labelled synthetic heat/seismic scenarios
+    for offline demonstrations; the flood block always comes from the real path."""
+    zones = get_zones()
+    risk_ctx = _evaluate_risk_context(rainfall_mm, use_simulation)
+    overview = build_overview(
+        zones,
+        risk_ctx.get("zones") or [],
+        demo=demo,
+        flood_meta=risk_ctx,
+    )
+    overview["flood_context"] = {
+        "mode": risk_ctx.get("mode"),
+        "source_label": risk_ctx.get("source_label"),
+        "forecast_available": risk_ctx.get("forecast_available"),
+        "forecast_error": risk_ctx.get("forecast_error"),
+        "fetched_at": risk_ctx.get("fetched_at"),
+        "coverage_start": risk_ctx.get("coverage_start"),
+        "coverage_end": risk_ctx.get("coverage_end"),
+    }
+    overview["hazard_labels"] = HAZARD_LABELS
+    return overview
+
+
+@app.get("/api/hazards/guidance")
+def api_hazard_guidance(
+    hazard: str = Query(default="flood"),
+    language: str = Query(default="en"),
+) -> dict[str, Any]:
+    """Public safety guidance (EN/HI/TE) for citizens and officers."""
+    return get_hazard_guidance(hazard, language)
+
+
+# ---------------------------------------------------------------------------
+# No-Tower Relay Gateway (SMS / LoRa mesh / satellite store-and-forward)
+# ---------------------------------------------------------------------------
+
+class RelayIngestRequest(BaseModel):
+    packet: str = Field(..., min_length=5, max_length=480)
+    transport: str = Field(default="gateway", max_length=24)
+
+
+class RelayBuildRequest(BaseModel):
+    hazard: str = Field(default="flood", max_length=24)
+    zone_id: str = Field(..., min_length=1, max_length=64)
+    category: str = Field(default="Other", max_length=64)
+    message: str = Field(..., min_length=3, max_length=400)
+    people: int = Field(default=0, ge=0, le=1000)
+    urgency: Optional[str] = Field(default=None, max_length=16)
+    language: str = Field(default="en", max_length=8)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    hops: int = Field(default=0, ge=0, le=20)
+
+
+@app.get("/api/relay/config")
+def api_relay_config() -> dict[str, Any]:
+    return relay_config()
+
+
+@app.post("/api/relay/build")
+def api_relay_build(payload: RelayBuildRequest) -> dict[str, Any]:
+    """Build a compact, typeable relay packet (nothing is stored)."""
+    zones = {z["zone_id"]: z for z in get_zones()}
+    if payload.zone_id not in zones:
+        raise HTTPException(status_code=400, detail=f"Unknown zone_id '{payload.zone_id}'")
+    hazards = {"flood", "heatwave", "heat", "earthquake", "quake"}
+    hazard = payload.hazard.lower()
+    if hazard not in hazards:
+        raise HTTPException(status_code=400, detail="hazard must be flood, heatwave, or earthquake")
+    packet = build_packet(
+        hazard="heatwave" if hazard == "heat" else ("earthquake" if hazard == "quake" else hazard),
+        zone_id=payload.zone_id,
+        category=payload.category,
+        message=payload.message,
+        people=payload.people,
+        urgency=payload.urgency or "",
+        language=payload.language,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        hops=payload.hops,
+    )
+    return {"packet": packet, "length": len(packet), "format": "FIQ2"}
+
+
+@app.post("/api/relay/ingest", status_code=201)
+def api_relay_ingest(
+    payload: RelayIngestRequest,
+    request: Request,
+    user: Optional[dict[str, Any]] = Depends(get_optional_user),
+) -> dict[str, Any]:
+    """Gateway endpoint: an SMS/LoRa/satellite bridge posts a field packet here.
+    Idempotent by PKT id; creates a triaged incident for officer review."""
+    try:
+        parsed = parse_packet(payload.packet, zones=get_zones())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    transport = (payload.transport or "gateway").strip().lower()
+    if transport not in {"sms", "mesh", "lora", "satellite", "radio", "gateway", "manual"}:
+        transport = "gateway"
+
+    existing = get_packet(parsed["packet_id"])
+    if existing:
+        inc = get_incident(existing["incident_id"]) if existing.get("incident_id") else None
+        return {
+            "packet": {**existing, "duplicate": True},
+            "incident": inc,
+            "warnings": ["Duplicate packet — the original incident is unchanged."],
+        }
+
+    if not parsed["zone_id"]:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Zone '{parsed.get('zone_id')}' could not be resolved. "
+                f"Use a zone_id such as: {', '.join(z['zone_id'] for z in get_zones())}"
+            ),
+        )
+
+    _enforce_report_rate_limit(
+        request,
+        is_sos=parsed.get("urgency") == "Critical" or parsed.get("reported_category") in ("Water Rescue", "Medical Emergency"),
+    )
+
+    hazard_label = HAZARD_LABELS.get(parsed["hazard"], parsed["hazard"]).upper()
+    description = f"[{hazard_label} · via {transport.upper()} relay] {parsed['message']}"
+    out = _create_triaged_incident(
+        zone_id=parsed["zone_id"],
+        description=description,
+        location_text=f"{parsed.get('zone_name') or parsed['zone_id']} (relay packet)",
+        reported_category=parsed["reported_category"],
+        reported_urgency=parsed.get("urgency"),
+        people_affected=parsed.get("people_affected", 0),
+        photo_data_url=None,
+        client_report_id=parsed["packet_id"],
+        latitude=parsed.get("latitude"),
+        longitude=parsed.get("longitude"),
+        report_language=parsed.get("report_language", "en"),
+        user=user,
+    )
+    record = insert_packet(
+        parsed, transport, out["incident"]["incident_id"], status="forwarded"
+    )
+    return {
+        "packet": record,
+        "incident": out["incident"],
+        "priority_breakdown": out["priority_breakdown"],
+        "timeline": out["timeline"],
+        "warnings": parsed["warnings"],
+    }
+
+
+@app.get("/api/relay/packets")
+def api_relay_packets(
+    limit: int = Query(default=50, ge=1, le=200),
+    _user: dict[str, Any] = Depends(require_roles("authority")),
+) -> dict[str, Any]:
+    packets = list_packets(limit)
+    return {"count": len(packets), "packets": packets}
+
+
+@app.get("/api/voice/intake")
+def api_voice_intake(
+    limit: int = Query(default=25, ge=1, le=100),
+    _user: dict[str, Any] = Depends(require_roles("authority")),
+) -> dict[str, Any]:
+    """Voice reports with server-side transcripts — the officer's text-first inbox."""
+    zone_names = {z["zone_id"]: z["zone_name"] for z in get_zones()}
+    rows = [i for i in list_incidents() if i.get("voice_audio_path")]
+    rows.sort(key=lambda r: r.get("created_at", ""), reverse=True)
+    reports = [
+        {
+            "incident_id": r["incident_id"],
+            "zone_id": r["zone_id"],
+            "zone_name": zone_names.get(r["zone_id"], r["zone_id"]),
+            "location_text": r.get("location_text"),
+            "status": r.get("status"),
+            "priority_score": r.get("priority_score"),
+            "ai_category": r.get("ai_category"),
+            "ai_urgency": r.get("ai_urgency"),
+            "report_language": r.get("report_language"),
+            "voice_duration_sec": r.get("voice_duration_sec"),
+            "voice_transcript": r.get("voice_transcript"),
+            "voice_transcript_status": r.get("voice_transcript_status"),
+            "description": r.get("description"),
+            "assigned_team_id": r.get("assigned_team_id"),
+            "created_at": r.get("created_at"),
+        }
+        for r in rows[:limit]
+    ]
+    return {"count": len(rows), "reports": reports}

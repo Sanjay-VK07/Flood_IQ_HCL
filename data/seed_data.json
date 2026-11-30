@@ -44,6 +44,42 @@
             "latitude": 17.4860,
             "longitude": 78.3900,
             "status": "Available"
+        },
+        {
+            "team_id": "mnt_tree_01",
+            "team_name": "Tree Clearing Crew 1",
+            "specialty": "Tree Clearing",
+            "base_zone": "kukatpally",
+            "latitude": 17.4940,
+            "longitude": 78.3990,
+            "status": "Available"
+        },
+        {
+            "team_id": "mnt_drain_01",
+            "team_name": "Drainage Response Crew",
+            "specialty": "Drainage",
+            "base_zone": "musi_riverfront",
+            "latitude": 17.3680,
+            "longitude": 78.4790,
+            "status": "Available"
+        },
+        {
+            "team_id": "mnt_road_01",
+            "team_name": "Road Maintenance Crew",
+            "specialty": "Road Maintenance",
+            "base_zone": "ameerpet",
+            "latitude": 17.4370,
+            "longitude": 78.4480,
+            "status": "Available"
+        },
+        {
+            "team_id": "mnt_elec_01",
+            "team_name": "Electrical Maintenance Crew",
+            "specialty": "Electrical Maintenance",
+            "base_zone": "begumpet",
+            "latitude": 17.4440,
+            "longitude": 78.4680,
+            "status": "Available"
         }
     ],
     "demo_incidents": [

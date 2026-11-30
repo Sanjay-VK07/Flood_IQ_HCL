@@ -97,6 +97,43 @@ INCIDENT_CATEGORIES: list[str] = [
     "Other",
 ]
 
+# Municipal civic-restoration categories. These reuse the same incidents table and
+# pipeline as emergencies; the `request_type` column separates the two queues.
+CIVIC_CATEGORIES: list[str] = [
+    "Fallen Tree",
+    "Waterlogging",
+    "Blocked Drainage",
+    "Road Obstruction",
+    "Road Damage",
+    "Electrical Hazard",
+]
+
+ALL_INCIDENT_CATEGORIES: list[str] = INCIDENT_CATEGORIES + CIVIC_CATEGORIES
+
+REQUEST_TYPES: list[str] = ["emergency", "civic"]
+
+# A civic request can never outrank a life-safety emergency.
+CIVIC_PRIORITY_CEILING: float = 49.0
+# Live-electrical work is dangerous but still below rescue/medical dispatch priority.
+CIVIC_ELECTRICAL_CEILING: float = 74.0
+
+# Civic category -> the only team specialty allowed to be recommended/assigned.
+CIVIC_TEAM_ELIGIBILITY: dict[str, set[str]] = {
+    "Fallen Tree": {"Tree Clearing"},
+    "Waterlogging": {"Drainage"},
+    "Blocked Drainage": {"Drainage"},
+    "Road Obstruction": {"Road Maintenance"},
+    "Road Damage": {"Road Maintenance"},
+    "Electrical Hazard": {"Electrical Maintenance"},
+}
+
+CIVIC_TEAM_SPECIALTIES: list[str] = [
+    "Tree Clearing",
+    "Drainage",
+    "Road Maintenance",
+    "Electrical Maintenance",
+]
+
 URGENCY_LEVELS: list[str] = ["Critical", "High", "Medium", "Low"]
 
 INCIDENT_STATUSES: list[str] = [
