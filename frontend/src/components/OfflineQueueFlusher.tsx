@@ -10,6 +10,9 @@ import { flushOfflineQueue } from "@/lib/offlineQueue";
  */
 export default function OfflineQueueFlusher() {
   useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
     void flushOfflineQueue();
     const onOnline = () => void flushOfflineQueue();
     window.addEventListener("online", onOnline);

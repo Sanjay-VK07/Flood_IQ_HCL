@@ -100,6 +100,14 @@ export const api = {
 
   getMe: () => request<{ user: AuthUser }>("/api/auth/me"),
 
+  getFollowupQuestions: (category: string, language: string) =>
+    request<{
+      language: string;
+      category: string;
+      questions: string[];
+      emergency_numbers: Record<string, string>;
+    }>(`/api/triage/follow-up?category=${encodeURIComponent(category)}&language=${encodeURIComponent(language)}`),
+
   getDashboard: (rainfallMm: number, useSimulation: boolean) =>
     request<DashboardResponse>(
       `/api/dashboard?rainfall_mm=${encodeURIComponent(rainfallMm)}&use_simulation=${useSimulation}`

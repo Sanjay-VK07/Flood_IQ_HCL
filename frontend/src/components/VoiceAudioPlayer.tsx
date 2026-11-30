@@ -7,9 +7,15 @@ import { api } from "@/lib/api";
 export function VoiceAudioPlayer({
   incidentId,
   durationSec,
+  transcript,
+  transcriptStatus,
+  transcriptConfidence,
 }: {
   incidentId: string;
   durationSec?: number | null;
+  transcript?: string | null;
+  transcriptStatus?: string | null;
+  transcriptConfidence?: number | null;
 }) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -70,6 +76,25 @@ export function VoiceAudioPlayer({
           Your browser does not support audio playback.
         </audio>
       )}
+
+      <div className="p-2 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[11.5px]">
+        {transcript ? (
+          <div className="space-y-1">
+            <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
+              Automatic Transcript
+              {transcriptConfidence != null
+                ? ` · Confidence: ${(transcriptConfidence * 100).toFixed(0)}%`
+                : " · Uncalibrated confidence"}
+            </div>
+            <div className="text-[var(--text-primary)]">{transcript}</div>
+          </div>
+        ) : (
+          <div className="text-[var(--text-muted)] italic">
+            Transcript unavailable — listen to audio
+            {transcriptStatus && transcriptStatus !== "unavailable" ? ` (${transcriptStatus})` : ""}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

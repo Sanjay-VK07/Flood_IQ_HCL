@@ -1,0 +1,681 @@
+{
+  "circularity_finding": "In data/floodiq_training_dataset.csv, negative controls (flood_event=0) were filtered to rainfall_24h < 2.0 mm, while >= 2.0 mm unrecorded days were marked 'uncertain' and dropped. Both the original dry-control split and the unfiltered non-circular split are reported below.",
+  "non_circular_all_unrecorded_as_zero": {
+    "label_mode": "non_circular",
+    "split": {
+      "train_rows": 11196,
+      "train_pos": 321,
+      "val_rows": 7339,
+      "val_pos": 164,
+      "test_rows": 10696,
+      "test_pos": 91,
+      "test_events": 41,
+      "test_zones": 46,
+      "test_date_range": "2020-01-01 to 2025-10-31",
+      "val_chosen_threshold": 0.2
+    },
+    "bootstrap_95_ci": {
+      "calibrated_random_forest": {
+        "pr_auc": {
+          "point": 0.3635,
+          "ci95_low": 0.1863,
+          "ci95_high": 0.8778
+        },
+        "roc_auc": {
+          "point": 0.752,
+          "ci95_low": 0.6482,
+          "ci95_high": 0.9977
+        },
+        "recall": {
+          "point": 0.3626,
+          "ci95_low": 0.1649,
+          "ci95_high": 0.899
+        },
+        "precision": {
+          "point": 0.541,
+          "ci95_low": 0.3668,
+          "ci95_high": 0.7865
+        },
+        "brier": {
+          "point": 0.0065,
+          "ci95_low": 0.0014,
+          "ci95_high": 0.016
+        }
+      },
+      "baseline_rainfall_50mm": {
+        "pr_auc": {
+          "point": 0.1603,
+          "ci95_low": 0.069,
+          "ci95_high": 0.524
+        },
+        "roc_auc": {
+          "point": 0.7649,
+          "ci95_low": 0.6792,
+          "ci95_high": 0.9787
+        },
+        "recall": {
+          "point": 0.2198,
+          "ci95_low": 0.0841,
+          "ci95_high": 0.6279
+        },
+        "precision": {
+          "point": 0.2439,
+          "ci95_low": 0.1451,
+          "ci95_high": 0.3942
+        },
+        "brier": {
+          "point": 0.0158,
+          "ci95_low": 0.01,
+          "ci95_high": 0.0258
+        }
+      },
+      "baseline_rule_engine": {
+        "pr_auc": {
+          "point": 0.1887,
+          "ci95_low": 0.0849,
+          "ci95_high": 0.5521
+        },
+        "roc_auc": {
+          "point": 0.7649,
+          "ci95_low": 0.6769,
+          "ci95_high": 0.9813
+        },
+        "recall": {
+          "point": 0.1429,
+          "ci95_low": 0.047,
+          "ci95_high": 0.4271
+        },
+        "precision": {
+          "point": 0.3421,
+          "ci95_low": 0.1586,
+          "ci95_high": 0.6667
+        },
+        "brier": {
+          "point": 0.1004,
+          "ci95_low": 0.098,
+          "ci95_high": 0.1047
+        }
+      }
+    },
+    "threshold_sweep": [
+      {
+        "threshold": 0.1,
+        "precision": 0.2835,
+        "recall": 0.3956,
+        "false_alarms_per_week": 0.2991,
+        "tp": 36,
+        "fp": 91,
+        "fn": 55
+      },
+      {
+        "threshold": 0.2,
+        "precision": 0.541,
+        "recall": 0.3626,
+        "false_alarms_per_week": 0.092,
+        "tp": 33,
+        "fp": 28,
+        "fn": 58
+      },
+      {
+        "threshold": 0.3,
+        "precision": 0.5957,
+        "recall": 0.3077,
+        "false_alarms_per_week": 0.0624,
+        "tp": 28,
+        "fp": 19,
+        "fn": 63
+      },
+      {
+        "threshold": 0.4,
+        "precision": 0.675,
+        "recall": 0.2967,
+        "false_alarms_per_week": 0.0427,
+        "tp": 27,
+        "fp": 13,
+        "fn": 64
+      },
+      {
+        "threshold": 0.5,
+        "precision": 0.8125,
+        "recall": 0.2857,
+        "false_alarms_per_week": 0.0197,
+        "tp": 26,
+        "fp": 6,
+        "fn": 65
+      },
+      {
+        "threshold": 0.6,
+        "precision": 1.0,
+        "recall": 0.2637,
+        "false_alarms_per_week": 0.0,
+        "tp": 24,
+        "fp": 0,
+        "fn": 67
+      },
+      {
+        "threshold": 0.7,
+        "precision": 1.0,
+        "recall": 0.2088,
+        "false_alarms_per_week": 0.0,
+        "tp": 19,
+        "fp": 0,
+        "fn": 72
+      },
+      {
+        "threshold": 0.8,
+        "precision": 0.0,
+        "recall": 0.0,
+        "false_alarms_per_week": 0.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 91
+      }
+    ],
+    "calibration_curve_10bins": [
+      {
+        "bin": "0.0-0.1",
+        "count": 10569,
+        "mean_pred": 0.0115,
+        "obs_rate": 0.0052
+      },
+      {
+        "bin": "0.1-0.2",
+        "count": 66,
+        "mean_pred": 0.1374,
+        "obs_rate": 0.0455
+      },
+      {
+        "bin": "0.2-0.3",
+        "count": 14,
+        "mean_pred": 0.2433,
+        "obs_rate": 0.3571
+      },
+      {
+        "bin": "0.3-0.4",
+        "count": 7,
+        "mean_pred": 0.3748,
+        "obs_rate": 0.1429
+      },
+      {
+        "bin": "0.4-0.5",
+        "count": 8,
+        "mean_pred": 0.4503,
+        "obs_rate": 0.125
+      },
+      {
+        "bin": "0.5-0.6",
+        "count": 8,
+        "mean_pred": 0.5556,
+        "obs_rate": 0.25
+      },
+      {
+        "bin": "0.6-0.7",
+        "count": 5,
+        "mean_pred": 0.6507,
+        "obs_rate": 1.0
+      },
+      {
+        "bin": "0.7-0.8",
+        "count": 19,
+        "mean_pred": 0.7315,
+        "obs_rate": 1.0
+      }
+    ],
+    "feature_ablation": {
+      "all_6_features": {
+        "pr_auc": 0.3652,
+        "roc_auc": 0.7524,
+        "brier": 0.0065
+      },
+      "rainfall_24h_and_elevation": {
+        "pr_auc": 0.4168,
+        "roc_auc": 0.705,
+        "brier": 0.0061
+      },
+      "rainfall_24h_only": {
+        "pr_auc": 0.1687,
+        "roc_auc": 0.6355,
+        "brier": 0.011
+      },
+      "elevation_only": {
+        "pr_auc": 0.447,
+        "roc_auc": 0.722,
+        "brier": 0.0066
+      }
+    },
+    "per_zone_test": {
+      "begumpet": {
+        "rows": 2131,
+        "positives": 10,
+        "tp": 0,
+        "fp": 4,
+        "tn": 2117,
+        "fn": 10,
+        "false_alarm_rate": 0.0019
+      },
+      "khairatabad": {
+        "rows": 2131,
+        "positives": 10,
+        "tp": 0,
+        "fp": 5,
+        "tn": 2116,
+        "fn": 10,
+        "false_alarm_rate": 0.0024
+      },
+      "ameerpet": {
+        "rows": 2131,
+        "positives": 10,
+        "tp": 0,
+        "fp": 5,
+        "tn": 2116,
+        "fn": 10,
+        "false_alarm_rate": 0.0024
+      },
+      "kukatpally": {
+        "rows": 2131,
+        "positives": 10,
+        "tp": 0,
+        "fp": 9,
+        "tn": 2112,
+        "fn": 10,
+        "false_alarm_rate": 0.0042
+      },
+      "musi_riverfront": {
+        "rows": 2131,
+        "positives": 10,
+        "tp": 0,
+        "fp": 5,
+        "tn": 2116,
+        "fn": 10,
+        "false_alarm_rate": 0.0024
+      },
+      "other_india_events": {
+        "rows": 41,
+        "positives": 41,
+        "tp": 33,
+        "fp": 0,
+        "tn": 0,
+        "fn": 8,
+        "false_alarm_rate": 0.0
+      }
+    },
+    "lead_time_analysis": [
+      {
+        "event_id": "4969.0",
+        "event_start": "2020-10-16",
+        "lead_hours_before_start": 72
+      }
+    ],
+    "named_event_backtests": {
+      "oct_2020_hyderabad": {
+        "window": "2020-10-12 to 2020-10-18",
+        "rows": 35,
+        "actual_positives": 15,
+        "max_rainfall_24h_mm": 87.4,
+        "hits_tp": 0,
+        "misses_fn": 15,
+        "false_alarms_fp": 10
+      },
+      "sep_2021_monsoon": {
+        "window": "2021-09-12 to 2021-09-18",
+        "rows": 38,
+        "actual_positives": 3,
+        "max_rainfall_24h_mm": 123.4,
+        "hits_tp": 3,
+        "misses_fn": 0,
+        "false_alarms_fp": 0
+      },
+      "jun_2022_monsoon": {
+        "window": "2022-06-14 to 2022-06-18",
+        "rows": 26,
+        "actual_positives": 1,
+        "max_rainfall_24h_mm": 310.0,
+        "hits_tp": 1,
+        "misses_fn": 0,
+        "false_alarms_fp": 0
+      }
+    }
+  },
+  "original_dry_controls_only": {
+    "label_mode": "dry_controls_only",
+    "split": {
+      "train_rows": 8249,
+      "train_pos": 321,
+      "val_rows": 5231,
+      "val_pos": 164,
+      "test_rows": 7077,
+      "test_pos": 91,
+      "test_events": 41,
+      "test_zones": 46,
+      "test_date_range": "2020-01-01 to 2025-10-31",
+      "val_chosen_threshold": 0.3
+    },
+    "bootstrap_95_ci": {
+      "calibrated_random_forest": {
+        "pr_auc": {
+          "point": 0.8184,
+          "ci95_low": 0.7694,
+          "ci95_high": 1.0
+        },
+        "roc_auc": {
+          "point": 0.9527,
+          "ci95_low": 0.9321,
+          "ci95_high": 1.0
+        },
+        "recall": {
+          "point": 0.7473,
+          "ci95_low": 0.6395,
+          "ci95_high": 1.0
+        },
+        "precision": {
+          "point": 1.0,
+          "ci95_low": 1.0,
+          "ci95_high": 1.0
+        },
+        "brier": {
+          "point": 0.0035,
+          "ci95_low": 0.0002,
+          "ci95_high": 0.0099
+        }
+      },
+      "baseline_rainfall_50mm": {
+        "pr_auc": {
+          "point": 0.795,
+          "ci95_low": 0.7216,
+          "ci95_high": 1.0
+        },
+        "roc_auc": {
+          "point": 0.8895,
+          "ci95_low": 0.844,
+          "ci95_high": 1.0
+        },
+        "recall": {
+          "point": 0.2198,
+          "ci95_low": 0.0855,
+          "ci95_high": 0.6124
+        },
+        "precision": {
+          "point": 1.0,
+          "ci95_low": 1.0,
+          "ci95_high": 1.0
+        },
+        "brier": {
+          "point": 0.0083,
+          "ci95_low": 0.0012,
+          "ci95_high": 0.0218
+        }
+      },
+      "baseline_rule_engine": {
+        "pr_auc": {
+          "point": 0.795,
+          "ci95_low": 0.7206,
+          "ci95_high": 1.0
+        },
+        "roc_auc": {
+          "point": 0.8895,
+          "ci95_low": 0.8435,
+          "ci95_high": 1.0
+        },
+        "recall": {
+          "point": 0.1429,
+          "ci95_low": 0.0527,
+          "ci95_high": 0.4348
+        },
+        "precision": {
+          "point": 1.0,
+          "ci95_low": 1.0,
+          "ci95_high": 1.0
+        },
+        "brier": {
+          "point": 0.0943,
+          "ci95_low": 0.0912,
+          "ci95_high": 0.1
+        }
+      }
+    },
+    "threshold_sweep": [
+      {
+        "threshold": 0.1,
+        "precision": 0.73,
+        "recall": 0.8022,
+        "false_alarms_per_week": 0.0887,
+        "tp": 73,
+        "fp": 27,
+        "fn": 18
+      },
+      {
+        "threshold": 0.2,
+        "precision": 0.9444,
+        "recall": 0.7473,
+        "false_alarms_per_week": 0.0131,
+        "tp": 68,
+        "fp": 4,
+        "fn": 23
+      },
+      {
+        "threshold": 0.3,
+        "precision": 1.0,
+        "recall": 0.7473,
+        "false_alarms_per_week": 0.0,
+        "tp": 68,
+        "fp": 0,
+        "fn": 23
+      },
+      {
+        "threshold": 0.4,
+        "precision": 1.0,
+        "recall": 0.7473,
+        "false_alarms_per_week": 0.0,
+        "tp": 68,
+        "fp": 0,
+        "fn": 23
+      },
+      {
+        "threshold": 0.5,
+        "precision": 1.0,
+        "recall": 0.7363,
+        "false_alarms_per_week": 0.0,
+        "tp": 67,
+        "fp": 0,
+        "fn": 24
+      },
+      {
+        "threshold": 0.6,
+        "precision": 1.0,
+        "recall": 0.6923,
+        "false_alarms_per_week": 0.0,
+        "tp": 63,
+        "fp": 0,
+        "fn": 28
+      },
+      {
+        "threshold": 0.7,
+        "precision": 1.0,
+        "recall": 0.6484,
+        "false_alarms_per_week": 0.0,
+        "tp": 59,
+        "fp": 0,
+        "fn": 32
+      },
+      {
+        "threshold": 0.8,
+        "precision": 1.0,
+        "recall": 0.5934,
+        "false_alarms_per_week": 0.0,
+        "tp": 54,
+        "fp": 0,
+        "fn": 37
+      }
+    ],
+    "calibration_curve_10bins": [
+      {
+        "bin": "0.0-0.1",
+        "count": 6977,
+        "mean_pred": 0.0069,
+        "obs_rate": 0.0026
+      },
+      {
+        "bin": "0.1-0.2",
+        "count": 28,
+        "mean_pred": 0.1365,
+        "obs_rate": 0.1786
+      },
+      {
+        "bin": "0.2-0.3",
+        "count": 4,
+        "mean_pred": 0.244,
+        "obs_rate": 0.0
+      },
+      {
+        "bin": "0.4-0.5",
+        "count": 1,
+        "mean_pred": 0.4873,
+        "obs_rate": 1.0
+      },
+      {
+        "bin": "0.5-0.6",
+        "count": 4,
+        "mean_pred": 0.5349,
+        "obs_rate": 1.0
+      },
+      {
+        "bin": "0.6-0.7",
+        "count": 4,
+        "mean_pred": 0.6399,
+        "obs_rate": 1.0
+      },
+      {
+        "bin": "0.7-0.8",
+        "count": 5,
+        "mean_pred": 0.7567,
+        "obs_rate": 1.0
+      },
+      {
+        "bin": "0.8-0.9",
+        "count": 6,
+        "mean_pred": 0.8698,
+        "obs_rate": 1.0
+      },
+      {
+        "bin": "0.9-1.0",
+        "count": 48,
+        "mean_pred": 0.9628,
+        "obs_rate": 1.0
+      }
+    ],
+    "feature_ablation": {
+      "all_6_features": {
+        "pr_auc": 0.8199,
+        "roc_auc": 0.9535,
+        "brier": 0.0035
+      },
+      "rainfall_24h_and_elevation": {
+        "pr_auc": 0.7953,
+        "roc_auc": 0.8976,
+        "brier": 0.003
+      },
+      "rainfall_24h_only": {
+        "pr_auc": 0.7904,
+        "roc_auc": 0.896,
+        "brier": 0.003
+      },
+      "elevation_only": {
+        "pr_auc": 0.4507,
+        "roc_auc": 0.7219,
+        "brier": 0.01
+      }
+    },
+    "per_zone_test": {
+      "begumpet": {
+        "rows": 1420,
+        "positives": 10,
+        "tp": 5,
+        "fp": 0,
+        "tn": 1410,
+        "fn": 5,
+        "false_alarm_rate": 0.0
+      },
+      "khairatabad": {
+        "rows": 1400,
+        "positives": 10,
+        "tp": 5,
+        "fp": 0,
+        "tn": 1390,
+        "fn": 5,
+        "false_alarm_rate": 0.0
+      },
+      "ameerpet": {
+        "rows": 1410,
+        "positives": 10,
+        "tp": 6,
+        "fp": 0,
+        "tn": 1400,
+        "fn": 4,
+        "false_alarm_rate": 0.0
+      },
+      "kukatpally": {
+        "rows": 1406,
+        "positives": 10,
+        "tp": 7,
+        "fp": 0,
+        "tn": 1396,
+        "fn": 3,
+        "false_alarm_rate": 0.0
+      },
+      "musi_riverfront": {
+        "rows": 1400,
+        "positives": 10,
+        "tp": 5,
+        "fp": 0,
+        "tn": 1390,
+        "fn": 5,
+        "false_alarm_rate": 0.0
+      },
+      "other_india_events": {
+        "rows": 41,
+        "positives": 41,
+        "tp": 40,
+        "fp": 0,
+        "tn": 0,
+        "fn": 1,
+        "false_alarm_rate": 0.0
+      }
+    },
+    "lead_time_analysis": [
+      {
+        "event_id": "4969.0",
+        "event_start": "2020-10-16",
+        "lead_hours_before_start": 0
+      }
+    ],
+    "named_event_backtests": {
+      "oct_2020_hyderabad": {
+        "window": "2020-10-12 to 2020-10-18",
+        "rows": 15,
+        "actual_positives": 15,
+        "max_rainfall_24h_mm": 6.1,
+        "hits_tp": 9,
+        "misses_fn": 6,
+        "false_alarms_fp": 0
+      },
+      "sep_2021_monsoon": {
+        "window": "2021-09-12 to 2021-09-18",
+        "rows": 25,
+        "actual_positives": 3,
+        "max_rainfall_24h_mm": 123.4,
+        "hits_tp": 3,
+        "misses_fn": 0,
+        "false_alarms_fp": 0
+      },
+      "jun_2022_monsoon": {
+        "window": "2022-06-14 to 2022-06-18",
+        "rows": 6,
+        "actual_positives": 1,
+        "max_rainfall_24h_mm": 310.0,
+        "hits_tp": 1,
+        "misses_fn": 0,
+        "false_alarms_fp": 0
+      }
+    }
+  }
+}

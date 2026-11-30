@@ -354,6 +354,13 @@ def recommend_team(
         ),
         "distance_km": best["distance_km"],
         "distance_desc": best["distance_desc"],
+        "ranking_factors": {
+            "availability": best["team"].get("status"),
+            "specialty_score": best["specialty_score"],
+            "distance_km": round(best["distance_km"], 2),
+            "eta_minutes": round(max(2.0, (best["distance_km"] / 22.0) * 60.0), 1),
+            "routing_mode": "straight_line_fallback",
+        },
         "alternatives": alternatives,
         "available_team_count": len(available_teams),
     }

@@ -117,7 +117,10 @@ CREATE TABLE IF NOT EXISTS incidents (
     voice_audio_path    TEXT DEFAULT NULL,
     voice_audio_mime    TEXT DEFAULT NULL,
     voice_duration_sec  REAL DEFAULT NULL,
-    voice_size_bytes    INTEGER DEFAULT NULL
+    voice_size_bytes    INTEGER DEFAULT NULL,
+    voice_transcript    TEXT DEFAULT NULL,
+    voice_transcript_status TEXT DEFAULT NULL,
+    voice_transcript_confidence REAL DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -230,6 +233,12 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE incidents ADD COLUMN voice_duration_sec REAL DEFAULT NULL")
         if "voice_size_bytes" not in cols:
             conn.execute("ALTER TABLE incidents ADD COLUMN voice_size_bytes INTEGER DEFAULT NULL")
+        if "voice_transcript" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN voice_transcript TEXT DEFAULT NULL")
+        if "voice_transcript_status" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN voice_transcript_status TEXT DEFAULT NULL")
+        if "voice_transcript_confidence" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN voice_transcript_confidence REAL DEFAULT NULL")
         return
 
     conn.execute("PRAGMA foreign_keys = OFF")
@@ -446,8 +455,9 @@ def create_incident(payload: dict, db_path: str | None = None) -> str:
                 status, assigned_team_id, created_by_user_id, reporter_type,
                 tracking_code, photo_data_url, client_report_id, created_at, updated_at,
                 latitude, longitude, report_language, voice_audio_path, voice_audio_mime,
-                voice_duration_sec, voice_size_bytes)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                voice_duration_sec, voice_size_bytes, voice_transcript,
+                voice_transcript_status, voice_transcript_confidence)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 inc_id,
                 payload["zone_id"],
@@ -483,6 +493,9 @@ def create_incident(payload: dict, db_path: str | None = None) -> str:
                 payload.get("voice_audio_mime"),
                 payload.get("voice_duration_sec"),
                 payload.get("voice_size_bytes"),
+                payload.get("voice_transcript"),
+                payload.get("voice_transcript_status"),
+                payload.get("voice_transcript_confidence"),
             ),
         )
         # Record creation update

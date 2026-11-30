@@ -1,30 +1,31 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Light Mode — Stitch "Urban Resilience Intelligence" */
+/* Light Mode — Stitch "Urban Resilience Intelligence" (WCAG AA contrast-verified) */
 :root {
   --bg-canvas: #f8f9ff;
   --bg-rail: #ffffff;
   --bg-panel: #ffffff;
   --bg-elevated: #eff4ff;
   --bg-input: #ffffff;
-  --border-hairline: #e2e8f0;
-  --border-active: #cbd5e1;
-  --teal: #0d9488;
-  --teal-hover: #0f766e;
+  --border-hairline: #cbd5e1;
+  --border-active: #94a3b8;
+  --teal: #0f766e;
+  --teal-hover: #115e59;
   --teal-fg: #ffffff;
-  --blue: #2563eb;
-  --critical: #dc2626;
-  --high: #d97706;
-  --moderate: #ca8a04;
-  --low: #059669;
+  --blue: #1d4ed8;
+  --critical: #b91c1c;
+  --high: #b45309;
+  --moderate: #a16207;
+  --low: #047857;
   --text-primary: #0b1c30;
-  --text-secondary: #3d4947;
-  --text-muted: #64748b;
-  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-/* Dark Mode — Tactical Operations */
+/* Dark Mode — Tactical Operations (WCAG AA contrast-verified) */
 :root[data-theme="dark"] {
   --bg-canvas: #09131d;
   --bg-rail: #0d1c28;
@@ -32,19 +33,24 @@
   --bg-elevated: #192f3d;
   --bg-input: #09131d;
   --border-hairline: #1e384d;
-  --border-active: #24465f;
+  --border-active: #2c5473;
   --teal: #21c7b7;
   --teal-hover: #1eb2a4;
   --teal-fg: #09131d;
   --blue: #55a8ff;
-  --critical: #ff5364;
+  --critical: #ff6b7a;
   --high: #ff9b48;
   --moderate: #e8c45a;
   --low: #37c98a;
   --text-primary: #f0f5f8;
-  --text-secondary: #91a5b3;
-  --text-muted: #6a8294;
+  --text-secondary: #b2c2ce;
+  --text-muted: #8aa0b0;
   --card-shadow: none;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 
 body {

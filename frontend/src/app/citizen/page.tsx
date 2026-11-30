@@ -164,6 +164,45 @@ export default function CitizenPortalPage() {
   const [forecastFetchedAt, setForecastFetchedAt] = useState<string | null>(null);
   const [liveForecastReason, setLiveForecastReason] = useState<string | null>(null);
   const [loadingRisk, setLoadingRisk] = useState<boolean>(true);
+  const [followupQuestions, setFollowupQuestions] = useState<string[]>([]);
+  const [followupAnswers, setFollowupAnswers] = useState<Record<number, "Yes" | "No">>({});
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getFollowupQuestions(category, lang)
+      .then((res) => {
+        if (active && Array.isArray(res.questions)) {
+          setFollowupQuestions(res.questions);
+          setFollowupAnswers({});
+        }
+      })
+      .catch(() => {
+        if (active) {
+          const fallbackByLang: Record<CitizenLang, string[]> = {
+            en: [
+              "Is floodwater currently rising inside the building or street?",
+              "Is anyone trapped, injured, elderly, a child, or needing urgent medical help?",
+              "Are there downed power lines or submerged electrical boxes nearby?",
+            ],
+            hi: [
+              "क्या इमारत या सड़क पर पानी अभी भी बढ़ रहा है?",
+              "क्या कोई व्यक्ति फंसा हुआ, घायल, बुजुर्ग, बच्चा या तत्काल चिकित्सा सहायता का जरूरतमंद है?",
+              "क्या आसपास बिजली के गिरे तार या पानी में डूबे ट्रांसफार्मर हैं?",
+            ],
+            te: [
+              "భవనం లేదా వీధిలో వరద నీరు ఇంకా పెరుగుతోందా?",
+              "ఎవరైనా చిక్కుకున్నారా, గాయపడ్డారా, వృద్ధులు, పిల్లలు లేదా తక్షణ వైద్య సహాయం అవసరమా?",
+              "దగ్గరలో తెగిన విద్యుత్ తీగలు లేదా నీటిలో మునిగిన విద్యుత్ బాక్సులు ఉన్నాయా?",
+            ],
+          };
+          setFollowupQuestions(fallbackByLang[lang] || fallbackByLang.en);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [category, lang]);
 
   const loadBaseData = useCallback(async () => {
     setLoadingRisk(true);
@@ -456,6 +495,11 @@ export default function CitizenPortalPage() {
       return;
     }
     setSubmitting(true);
+    const answeredNotes = followupQuestions
+      .map((q, idx) => (followupAnswers[idx] ? `${q} ${followupAnswers[idx]}.` : ""))
+      .filter(Boolean)
+      .join(" ");
+    const combinedDescription = [description.trim(), answeredNotes].filter(Boolean).join(" ").trim();
     const clientReportId = newClientReportId();
     const payload = {
       zone_id: zoneId,
@@ -465,7 +509,7 @@ export default function CitizenPortalPage() {
       latitude: pinLat,
       longitude: pinLng,
       people_affected: peopleAffected,
-      description,
+      description: combinedDescription,
       photo_data_url: photoDataUrl,
       client_report_id: clientReportId,
       report_language: lang,
@@ -480,6 +524,7 @@ export default function CitizenPortalPage() {
       setQueuedCount(queueCount());
       setQueuedNotice(t.report.offlineQueuedNotice);
       setDescription("");
+      setFollowupAnswers({});
       setLocationText("");
       setPinLat(null);
       setPinLng(null);
@@ -505,7 +550,7 @@ export default function CitizenPortalPage() {
         fd.append("reported_category", category);
         fd.append("reported_urgency", reportedUrgency);
         fd.append("people_affected", String(peopleAffected));
-        fd.append("description", description);
+        fd.append("description", combinedDescription);
         fd.append("report_language", lang);
         fd.append("client_report_id", clientReportId);
         if (pinLat != null) fd.append("latitude", String(pinLat));
@@ -521,6 +566,7 @@ export default function CitizenPortalPage() {
       setTrackId(res.incident.incident_id);
       setTrackCode(res.incident.tracking_code || "");
       setDescription("");
+      setFollowupAnswers({});
       setLocationText("");
       setPinLat(null);
       setPinLng(null);
@@ -593,7 +639,7 @@ export default function CitizenPortalPage() {
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-24 md:pb-12">
       {/* Stitch Citizen Header */}
       <header className="sticky top-0 z-30 bg-[var(--bg-rail)]/95 backdrop-blur border-b border-[var(--border-hairline)] px-4 py-3">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-[8px] bg-[var(--teal)] text-[var(--teal-fg)] flex items-center justify-center shrink-0">
               <Waves className="w-4 h-4" />
@@ -603,11 +649,11 @@ export default function CitizenPortalPage() {
                 <span className="text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
                   FloodIQ
                 </span>
-                <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)] text-[10px] font-bold uppercase">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)] text-[10px] font-bold uppercase whitespace-nowrap">
                   {t.portalTitle}
                 </span>
               </div>
-              <p className="text-[11px] text-[var(--text-muted)] truncate">
+              <p className="hidden sm:block text-[11px] text-[var(--text-muted)] truncate">
                 {user
                   ? `${user.full_name} · ${t.portalSubtitle}`
                   : t.auth.guestNote}
@@ -686,11 +732,13 @@ export default function CitizenPortalPage() {
                   : "bg-[#10B981]"
               }`}
             />
-            <span className="truncate">
-              {!liveForecastAvailable
+            <span className="whitespace-normal sm:truncate">
+              {loadingRisk && riskZones.length === 0
+                ? "Checking live flood risk assessment..."
+                : !liveForecastAvailable
                 ? "Live weather temporarily unavailable — emergency reporting & tracking remain active"
                 : forecastCached
-                ? "Live weather temporarily unavailable — showing last available assessment"
+                ? `Live weather temporarily unavailable — showing last available assessment${forecastFetchedAt ? ` (updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC)` : ""}`
                 : highRiskCount > 0
                 ? `FLOOD RISK ADVISORY: ${highRiskCount} OF ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT HIGH/CRITICAL RISK`
                 : `FLOOD RISK ADVISORY: ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT LOW/MODERATE RISK`}
@@ -756,7 +804,10 @@ export default function CitizenPortalPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Zone Flood Advisory Card (separated by risk level / cached / unavailable state) */}
               {(() => {
-                const cardStyle = !liveForecastAvailable
+                const isInitialLoading = loadingRisk && riskZones.length === 0;
+                const cardStyle = isInitialLoading
+                  ? "bg-[#1E293B] text-white border border-slate-600"
+                  : !liveForecastAvailable
                   ? "bg-[#1E293B] text-white border border-slate-600"
                   : forecastCached
                   ? "bg-[#1E293B] text-white border border-amber-400/60"
@@ -768,7 +819,9 @@ export default function CitizenPortalPage() {
                   ? "bg-[#B45309] text-white"
                   : "bg-[#0F766E] text-white";
 
-                const statusLabel = !liveForecastAvailable
+                const statusLabel = isInitialLoading
+                  ? "Checking forecast..."
+                  : !liveForecastAvailable
                   ? "No live assessment available"
                   : forecastCached
                   ? "Cached Assessment"
@@ -784,22 +837,27 @@ export default function CitizenPortalPage() {
                       <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
                       <div>
                         <h1 className="text-[18px] font-bold leading-snug">
-                          {topZone
+                          {isInitialLoading
+                            ? "Loading Hyderabad flood assessment"
+                            : topZone
                             ? `${topZone.zone_name}: ${topZone.risk_level} Flood Risk`
-                            : liveForecastAvailable
-                            ? "Hyderabad Urban Flood Monitoring"
                             : "Live weather temporarily unavailable"}
                         </h1>
                         <p className="text-[12.5px] text-white/90 mt-1">
-                          {topZone ? (
+                          {isInitialLoading ? (
+                            "Fetching latest Open-Meteo rainfall forecast for all 5 assessment zones..."
+                          ) : topZone ? (
                             forecastCached ? (
                               <>
                                 Live weather temporarily unavailable — showing last available assessment (
                                 {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast
-                                {forecastFetchedAt ? `, fetched ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC` : ""}).
+                                {forecastFetchedAt ? `, last updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC` : ""}).
                               </>
                             ) : (
-                              `Estimated risk index is ${topZone.risk_score}/100 under ${topZone.rainfall_mm} mm 24h forecast rainfall.`
+                              <>
+                                Estimated risk index is {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast rainfall
+                                {forecastFetchedAt ? ` (last updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC)` : ""}.
+                              </>
                             )
                           ) : (
                             "Live forecast updates could not be retrieved right now. Emergency reporting, safety guidance, and incident tracking remain active."
@@ -1443,6 +1501,83 @@ export default function CitizenPortalPage() {
                     <audio controls src={voicePreviewUrl} className="w-full h-9" />
                   </div>
                 )}
+              </div>
+
+              {/* Adaptive Safety & Triage Follow-Up Questions + Visible 108/101/100 */}
+              <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase text-[var(--text-secondary)]">
+                    {lang === "hi"
+                      ? "त्वरित सुरक्षा प्रश्न (वैकल्पिक)"
+                      : lang === "te"
+                      ? "త్వరిత భద్రతా ప్రశ్నలు (ఐచ్ఛికం)"
+                      : "Quick Safety & Triage Questions (Optional)"}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                    <a
+                      href="tel:108"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                    >
+                      108 Ambulance
+                    </a>
+                    <a
+                      href="tel:101"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                    >
+                      101 Fire
+                    </a>
+                    <a
+                      href="tel:100"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                    >
+                      100 Police
+                    </a>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {followupQuestions.map((q, idx) => {
+                    const ans = followupAnswers[idx];
+                    return (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <span className="text-[12px] text-[var(--text-primary)] leading-snug">{q}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(["Yes", "No"] as const).map((opt) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() =>
+                                setFollowupAnswers((prev) => ({
+                                  ...prev,
+                                  [idx]: prev[idx] === opt ? (undefined as unknown as "Yes" | "No") : opt,
+                                }))
+                              }
+                              className={`px-2.5 py-1 rounded-[6px] text-[11px] font-bold border cursor-pointer ${
+                                ans === opt
+                                  ? "bg-[var(--teal)] text-[var(--teal-fg)] border-[var(--teal)]"
+                                  : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
+                              }`}
+                            >
+                              {opt === "Yes"
+                                ? lang === "hi"
+                                  ? "हाँ"
+                                  : lang === "te"
+                                  ? "అవును"
+                                  : "Yes"
+                                : lang === "hi"
+                                ? "नहीं"
+                                : lang === "te"
+                                ? "కాదు"
+                                : "No"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Situation Details */}

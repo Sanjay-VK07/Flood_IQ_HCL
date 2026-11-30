@@ -1,0 +1,101 @@
+id,style,zone_id,zone_name,location_text,people_affected,description,proposed_category,proposed_urgency,proposed_duplicate,label_status
+R001,en_typo,musi_riverfront,Musi Riverfront,Chaderghat bridg lane 4,4,Elderly peple strnded on roof watr rising fast need boat,Water Rescue,Critical,False,needs human review
+R002,en_dup,musi_riverfront,Musi Riverfront,Chaderghat bridg lane 4,4,Elderly people stranded on roof Chaderghat bridge lane 4 water rising,Water Rescue,Critical,True,needs human review
+R003,en_voice,begumpet,Begumpet,near petrol bunk flyover,0,uh hello yeah the road under the flyover is totally submerged cars stuck,Road Blockage,Medium,False,needs human review
+R004,en_vague,ameerpet,Ameerpet,somewhere near big shop,1,person fainted bleeding needs ambulance fast,Medical Emergency,High,False,needs human review
+R005,en_typo,kukatpally,Kukatpally,KPHB phse 3,0,elctric pole sparking transformer under water,Infrastructure Damage,Medium,False,needs human review
+R006,en_voice,khairatabad,Khairatabad,cellar parking,2,um water coming into our apartment basement fast,Flooded Building,Medium,False,needs human review
+R007,en_nonflood,begumpet,Begumpet,Park lane,0,garbage truck did not come today street smells bad,Other,Low,False,needs human review
+R008,en_spam,ameerpet,Ameerpet,unknown,0,WIN FREE RECHARGE CLICK LINK NOW http://spam.example,Other,Low,False,needs human review
+R009,en_spam,kukatpally,Kukatpally,test,0,asdfghjkl qwerty 12345 testing,Other,Low,False,needs human review
+R010,en_nonflood,khairatabad,Khairatabad,main gate,0,stray dogs barking outside apartment gate,Other,Low,False,needs human review
+R011,te_codemix,musi_riverfront,Musi Riverfront,Musi bridge dagara,3,Musi bridge dagara family trapped on terrace water rising fast,Water Rescue,Critical,False,needs human review
+R012,te_translit,begumpet,Begumpet,Begumpet underpass,0,road antha water full ga undi traffic total jam,Road Blockage,Medium,False,needs human review
+R013,te_translit,ameerpet,Ameerpet,Ameerpet metro,1,okaru unconscious ayyaru ambulance pampandi please,Medical Emergency,High,False,needs human review
+R014,te_codemix,kukatpally,Kukatpally,JNTU back gate,0,current pole padipoindi transformer danger ga undi,Infrastructure Damage,Medium,False,needs human review
+R015,te_translit,khairatabad,Khairatabad,Somajiguda lane,0,maa intlo cellar lo water vachindi,Flooded Building,Medium,False,needs human review
+R016,te_dup,musi_riverfront,Musi Riverfront,Musi bridge dagara,3,Musi bridge dagara family trapped terrace water rising,Water Rescue,Critical,True,needs human review
+R017,hi_translit,musi_riverfront,Musi Riverfront,Afzalgunj pul,4,bhai pani ghar ke andar ghus gaya bacche chat par phase hai rescue bhejo,Water Rescue,Critical,False,needs human review
+R018,hi_codemix,begumpet,Begumpet,Prakash nagar road,0,main road pe full waterlogging hai traffic jam ho gaya,Road Blockage,Medium,False,needs human review
+R019,hi_translit,ameerpet,Ameerpet,SR nagar chowk,1,ek uncle ko chot lagi hai ambulance chahiye jaldi,Medical Emergency,High,False,needs human review
+R020,hi_codemix,kukatpally,Kukatpally,Miyapur,0,bijli ka khamba gir gaya hai transformer se spark aa raha,Infrastructure Damage,Medium,False,needs human review
+R021,hi_translit,khairatabad,Khairatabad,Panjagutta,0,apartment ke basement me pani bhar gaya hai,Flooded Building,Medium,False,needs human review
+R022,hi_native,musi_riverfront,Musi Riverfront,चादरघाट,3,दादा जी छत पर फंसे हैं पानी बढ़ रहा है नाव भेजो,Water Rescue,Critical,False,needs human review
+R023,te_native,begumpet,Begumpet,రసూల్‌పురా,2,పిల్లలు ఇంట్లో చిక్కుకున్నారు బయటకు రాలేకపోతున్నారు రక్షణ కావాలి,Water Rescue,Critical,False,needs human review
+R024,hi_native,ameerpet,Ameerpet,मैत्रीवनम,0,सड़क पर भारी जाम और पानी है,Road Blockage,Medium,False,needs human review
+R025,te_native,khairatabad,Khairatabad,పంజాగుట్ట,0,భవనం సెల్లార్ లోకి నీరు చేరింది,Flooded Building,Medium,False,needs human review
+R026,en_typo,musi_riverfront,Musi Riverfront,Chaderghat bridg lane 4 sector 2,4,Elderly peple strnded on roof watr rising fast need boat (report #2),Water Rescue,Critical,False,needs human review
+R027,en_dup,musi_riverfront,Musi Riverfront,Chaderghat bridg lane 4 sector 2,4,Elderly people stranded on roof Chaderghat bridge lane 4 water rising (report #2),Water Rescue,Critical,False,needs human review
+R028,en_voice,begumpet,Begumpet,near petrol bunk flyover sector 2,0,uh hello yeah the road under the flyover is totally submerged cars stuck (report #2),Road Blockage,Medium,False,needs human review
+R029,en_vague,ameerpet,Ameerpet,somewhere near big shop sector 2,1,person fainted bleeding needs ambulance fast (report #2),Medical Emergency,High,False,needs human review
+R030,en_typo,kukatpally,Kukatpally,KPHB phse 3 sector 2,0,elctric pole sparking transformer under water (report #2),Infrastructure Damage,Medium,False,needs human review
+R031,en_voice,khairatabad,Khairatabad,cellar parking sector 2,2,um water coming into our apartment basement fast (report #2),Flooded Building,Medium,False,needs human review
+R032,en_nonflood,begumpet,Begumpet,Park lane sector 2,0,garbage truck did not come today street smells bad (report #2),Other,Low,False,needs human review
+R033,en_spam,ameerpet,Ameerpet,unknown sector 2,0,WIN FREE RECHARGE CLICK LINK NOW http://spam.example (report #2),Other,Low,False,needs human review
+R034,en_spam,kukatpally,Kukatpally,test sector 2,0,asdfghjkl qwerty 12345 testing (report #2),Other,Low,False,needs human review
+R035,en_nonflood,khairatabad,Khairatabad,main gate sector 2,0,stray dogs barking outside apartment gate (report #2),Other,Low,False,needs human review
+R036,te_codemix,musi_riverfront,Musi Riverfront,Musi bridge dagara sector 2,3,Musi bridge dagara family trapped on terrace water rising fast (report #2),Water Rescue,Critical,False,needs human review
+R037,te_translit,begumpet,Begumpet,Begumpet underpass sector 2,0,road antha water full ga undi traffic total jam (report #2),Road Blockage,Medium,False,needs human review
+R038,te_translit,ameerpet,Ameerpet,Ameerpet metro sector 2,1,okaru unconscious ayyaru ambulance pampandi please (report #2),Medical Emergency,High,False,needs human review
+R039,te_codemix,kukatpally,Kukatpally,JNTU back gate sector 2,0,current pole padipoindi transformer danger ga undi (report #2),Infrastructure Damage,Medium,False,needs human review
+R040,te_translit,khairatabad,Khairatabad,Somajiguda lane sector 2,0,maa intlo cellar lo water vachindi (report #2),Flooded Building,Medium,False,needs human review
+R041,te_dup,musi_riverfront,Musi Riverfront,Musi bridge dagara sector 2,3,Musi bridge dagara family trapped terrace water rising (report #2),Water Rescue,Critical,False,needs human review
+R042,hi_translit,musi_riverfront,Musi Riverfront,Afzalgunj pul sector 2,4,bhai pani ghar ke andar ghus gaya bacche chat par phase hai rescue bhejo (report #2),Water Rescue,Critical,False,needs human review
+R043,hi_codemix,begumpet,Begumpet,Prakash nagar road sector 2,0,main road pe full waterlogging hai traffic jam ho gaya (report #2),Road Blockage,Medium,False,needs human review
+R044,hi_translit,ameerpet,Ameerpet,SR nagar chowk sector 2,1,ek uncle ko chot lagi hai ambulance chahiye jaldi (report #2),Medical Emergency,High,False,needs human review
+R045,hi_codemix,kukatpally,Kukatpally,Miyapur sector 2,0,bijli ka khamba gir gaya hai transformer se spark aa raha (report #2),Infrastructure Damage,Medium,False,needs human review
+R046,hi_translit,khairatabad,Khairatabad,Panjagutta sector 2,0,apartment ke basement me pani bhar gaya hai (report #2),Flooded Building,Medium,False,needs human review
+R047,hi_native,musi_riverfront,Musi Riverfront,चादरघाट sector 2,3,दादा जी छत पर फंसे हैं पानी बढ़ रहा है नाव भेजो (report #2),Water Rescue,Critical,False,needs human review
+R048,te_native,begumpet,Begumpet,రసూల్‌పురా sector 2,2,పిల్లలు ఇంట్లో చిక్కుకున్నారు బయటకు రాలేకపోతున్నారు రక్షణ కావాలి (report #2),Water Rescue,Critical,False,needs human review
+R049,hi_native,ameerpet,Ameerpet,मैत्रीवनम sector 2,0,सड़क पर भारी जाम और पानी है (report #2),Road Blockage,Medium,False,needs human review
+R050,te_native,khairatabad,Khairatabad,పంజాగుట్ట sector 2,0,భవనం సెల్లార్ లోకి నీరు చేరింది (report #2),Flooded Building,Medium,False,needs human review
+R051,en_typo,musi_riverfront,Musi Riverfront,Chaderghat bridg lane 4 sector 3,4,Elderly peple strnded on roof watr rising fast need boat (report #3),Water Rescue,Critical,False,needs human review
+R052,en_dup,musi_riverfront,Musi Riverfront,Chaderghat bridg lane 4 sector 3,4,Elderly people stranded on roof Chaderghat bridge lane 4 water rising (report #3),Water Rescue,Critical,False,needs human review
+R053,en_voice,begumpet,Begumpet,near petrol bunk flyover sector 3,0,uh hello yeah the road under the flyover is totally submerged cars stuck (report #3),Road Blockage,Medium,False,needs human review
+R054,en_vague,ameerpet,Ameerpet,somewhere near big shop sector 3,1,person fainted bleeding needs ambulance fast (report #3),Medical Emergency,High,False,needs human review
+R055,en_typo,kukatpally,Kukatpally,KPHB phse 3 sector 3,0,elctric pole sparking transformer under water (report #3),Infrastructure Damage,Medium,False,needs human review
+R056,en_voice,khairatabad,Khairatabad,cellar parking sector 3,2,um water coming into our apartment basement fast (report #3),Flooded Building,Medium,False,needs human review
+R057,en_nonflood,begumpet,Begumpet,Park lane sector 3,0,garbage truck did not come today street smells bad (report #3),Other,Low,False,needs human review
+R058,en_spam,ameerpet,Ameerpet,unknown sector 3,0,WIN FREE RECHARGE CLICK LINK NOW http://spam.example (report #3),Other,Low,False,needs human review
+R059,en_spam,kukatpally,Kukatpally,test sector 3,0,asdfghjkl qwerty 12345 testing (report #3),Other,Low,False,needs human review
+R060,en_nonflood,khairatabad,Khairatabad,main gate sector 3,0,stray dogs barking outside apartment gate (report #3),Other,Low,False,needs human review
+R061,te_codemix,musi_riverfront,Musi Riverfront,Musi bridge dagara sector 3,3,Musi bridge dagara family trapped on terrace water rising fast (report #3),Water Rescue,Critical,False,needs human review
+R062,te_translit,begumpet,Begumpet,Begumpet underpass sector 3,0,road antha water full ga undi traffic total jam (report #3),Road Blockage,Medium,False,needs human review
+R063,te_translit,ameerpet,Ameerpet,Ameerpet metro sector 3,1,okaru unconscious ayyaru ambulance pampandi please (report #3),Medical Emergency,High,False,needs human review
+R064,te_codemix,kukatpally,Kukatpally,JNTU back gate sector 3,0,current pole padipoindi transformer danger ga undi (report #3),Infrastructure Damage,Medium,False,needs human review
+R065,te_translit,khairatabad,Khairatabad,Somajiguda lane sector 3,0,maa intlo cellar lo water vachindi (report #3),Flooded Building,Medium,False,needs human review
+R066,te_dup,musi_riverfront,Musi Riverfront,Musi bridge dagara sector 3,3,Musi bridge dagara family trapped terrace water rising (report #3),Water Rescue,Critical,False,needs human review
+R067,hi_translit,musi_riverfront,Musi Riverfront,Afzalgunj pul sector 3,4,bhai pani ghar ke andar ghus gaya bacche chat par phase hai rescue bhejo (report #3),Water Rescue,Critical,False,needs human review
+R068,hi_codemix,begumpet,Begumpet,Prakash nagar road sector 3,0,main road pe full waterlogging hai traffic jam ho gaya (report #3),Road Blockage,Medium,False,needs human review
+R069,hi_translit,ameerpet,Ameerpet,SR nagar chowk sector 3,1,ek uncle ko chot lagi hai ambulance chahiye jaldi (report #3),Medical Emergency,High,False,needs human review
+R070,hi_codemix,kukatpally,Kukatpally,Miyapur sector 3,0,bijli ka khamba gir gaya hai transformer se spark aa raha (report #3),Infrastructure Damage,Medium,False,needs human review
+R071,hi_translit,khairatabad,Khairatabad,Panjagutta sector 3,0,apartment ke basement me pani bhar gaya hai (report #3),Flooded Building,Medium,False,needs human review
+R072,hi_native,musi_riverfront,Musi Riverfront,चादरघाट sector 3,3,दादा जी छत पर फंसे हैं पानी बढ़ रहा है नाव भेजो (report #3),Water Rescue,Critical,False,needs human review
+R073,te_native,begumpet,Begumpet,రసూల్‌పురా sector 3,2,పిల్లలు ఇంట్లో చిక్కుకున్నారు బయటకు రాలేకపోతున్నారు రక్షణ కావాలి (report #3),Water Rescue,Critical,False,needs human review
+R074,hi_native,ameerpet,Ameerpet,मैत्रीवनम sector 3,0,सड़क पर भारी जाम और पानी है (report #3),Road Blockage,Medium,False,needs human review
+R075,te_native,khairatabad,Khairatabad,పంజాగుట్ట sector 3,0,భవనం సెల్లార్ లోకి నీరు చేరింది (report #3),Flooded Building,Medium,False,needs human review
+R076,en_typo,musi_riverfront,Musi Riverfront,Chaderghat bridg lane 4 sector 4,4,Elderly peple strnded on roof watr rising fast need boat (report #4),Water Rescue,Critical,False,needs human review
+R077,en_dup,musi_riverfront,Musi Riverfront,Chaderghat bridg lane 4 sector 4,4,Elderly people stranded on roof Chaderghat bridge lane 4 water rising (report #4),Water Rescue,Critical,False,needs human review
+R078,en_voice,begumpet,Begumpet,near petrol bunk flyover sector 4,0,uh hello yeah the road under the flyover is totally submerged cars stuck (report #4),Road Blockage,Medium,False,needs human review
+R079,en_vague,ameerpet,Ameerpet,somewhere near big shop sector 4,1,person fainted bleeding needs ambulance fast (report #4),Medical Emergency,High,False,needs human review
+R080,en_typo,kukatpally,Kukatpally,KPHB phse 3 sector 4,0,elctric pole sparking transformer under water (report #4),Infrastructure Damage,Medium,False,needs human review
+R081,en_voice,khairatabad,Khairatabad,cellar parking sector 4,2,um water coming into our apartment basement fast (report #4),Flooded Building,Medium,False,needs human review
+R082,en_nonflood,begumpet,Begumpet,Park lane sector 4,0,garbage truck did not come today street smells bad (report #4),Other,Low,False,needs human review
+R083,en_spam,ameerpet,Ameerpet,unknown sector 4,0,WIN FREE RECHARGE CLICK LINK NOW http://spam.example (report #4),Other,Low,False,needs human review
+R084,en_spam,kukatpally,Kukatpally,test sector 4,0,asdfghjkl qwerty 12345 testing (report #4),Other,Low,False,needs human review
+R085,en_nonflood,khairatabad,Khairatabad,main gate sector 4,0,stray dogs barking outside apartment gate (report #4),Other,Low,False,needs human review
+R086,te_codemix,musi_riverfront,Musi Riverfront,Musi bridge dagara sector 4,3,Musi bridge dagara family trapped on terrace water rising fast (report #4),Water Rescue,Critical,False,needs human review
+R087,te_translit,begumpet,Begumpet,Begumpet underpass sector 4,0,road antha water full ga undi traffic total jam (report #4),Road Blockage,Medium,False,needs human review
+R088,te_translit,ameerpet,Ameerpet,Ameerpet metro sector 4,1,okaru unconscious ayyaru ambulance pampandi please (report #4),Medical Emergency,High,False,needs human review
+R089,te_codemix,kukatpally,Kukatpally,JNTU back gate sector 4,0,current pole padipoindi transformer danger ga undi (report #4),Infrastructure Damage,Medium,False,needs human review
+R090,te_translit,khairatabad,Khairatabad,Somajiguda lane sector 4,0,maa intlo cellar lo water vachindi (report #4),Flooded Building,Medium,False,needs human review
+R091,te_dup,musi_riverfront,Musi Riverfront,Musi bridge dagara sector 4,3,Musi bridge dagara family trapped terrace water rising (report #4),Water Rescue,Critical,False,needs human review
+R092,hi_translit,musi_riverfront,Musi Riverfront,Afzalgunj pul sector 4,4,bhai pani ghar ke andar ghus gaya bacche chat par phase hai rescue bhejo (report #4),Water Rescue,Critical,False,needs human review
+R093,hi_codemix,begumpet,Begumpet,Prakash nagar road sector 4,0,main road pe full waterlogging hai traffic jam ho gaya (report #4),Road Blockage,Medium,False,needs human review
+R094,hi_translit,ameerpet,Ameerpet,SR nagar chowk sector 4,1,ek uncle ko chot lagi hai ambulance chahiye jaldi (report #4),Medical Emergency,High,False,needs human review
+R095,hi_codemix,kukatpally,Kukatpally,Miyapur sector 4,0,bijli ka khamba gir gaya hai transformer se spark aa raha (report #4),Infrastructure Damage,Medium,False,needs human review
+R096,hi_translit,khairatabad,Khairatabad,Panjagutta sector 4,0,apartment ke basement me pani bhar gaya hai (report #4),Flooded Building,Medium,False,needs human review
+R097,hi_native,musi_riverfront,Musi Riverfront,चादरघाट sector 4,3,दादा जी छत पर फंसे हैं पानी बढ़ रहा है नाव भेजो (report #4),Water Rescue,Critical,False,needs human review
+R098,te_native,begumpet,Begumpet,రసూల్‌పురా sector 4,2,పిల్లలు ఇంట్లో చిక్కుకున్నారు బయటకు రాలేకపోతున్నారు రక్షణ కావాలి (report #4),Water Rescue,Critical,False,needs human review
+R099,hi_native,ameerpet,Ameerpet,मैत्रीवनम sector 4,0,सड़क पर भारी जाम और पानी है (report #4),Road Blockage,Medium,False,needs human review
+R100,te_native,khairatabad,Khairatabad,పంజాగుట్ట sector 4,0,భవనం సెల్లార్ లోకి నీరు చేరింది (report #4),Flooded Building,Medium,False,needs human review

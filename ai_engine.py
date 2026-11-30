@@ -15,11 +15,13 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Literal, Optional
 
+import requests
 from pydantic import BaseModel, Field, ValidationError
 
 import config
@@ -266,66 +268,82 @@ def _fallback_triage(
 
     vulnerable_group = "None reported"
     vulnerable_flag = False
-    if _mentioned(text, ["elderly", "old age", "senior", "grandfather", "grandmother", "aged"]):
+    if _mentioned(text, ["elderly", "old age", "senior", "grandfather", "grandmother", "aged", "बुजुर्ग", "दादा", "दादी", "वृद्ध", "వృద్ధులు", "పెద్దవారు", "తాత"]):
         vulnerable_group = "Elderly people"
         vulnerable_flag = True
-    elif _mentioned(text, ["child", "children", "baby", "infant", "toddler", "kid"]):
+    elif _mentioned(text, ["child", "children", "baby", "infant", "toddler", "kid", "बच्चे", "बच्चा", "शिशु", "పిల్లలు", "చిన్నారి", "శిశువు"]):
         vulnerable_group = "Children"
         vulnerable_flag = True
-    elif _mentioned(text, ["disabled", "handicap", "wheelchair", "bedridden", "blind"]):
+    elif _mentioned(text, ["disabled", "handicap", "wheelchair", "bedridden", "blind", "विकलांग", "दिव्यांग", "వికలాంగులు"]):
         vulnerable_group = "People with disabilities"
         vulnerable_flag = True
-    elif _mentioned(text, ["pregnant", "expecting mother"]):
+    elif _mentioned(text, ["pregnant", "expecting mother", "गर्भवती", "గర్భిణి"]):
         vulnerable_group = "Pregnant women"
         vulnerable_flag = True
 
     stranded = _mentioned(text, [
         "stranded", "trapped", "stuck", "surrounded", "roof", "first floor",
         "second floor", "terrace", "cut off", "marooned", "cannot exit", "can't exit",
+        "फंस", "फंसे", "छत", "बाहर नहीं निकल", "చిక్కుకు", "ఇరుక్కు", "పైకప్పు", "బయటకు రాలేక",
     ])
 
     unable_to_evacuate = stranded or _mentioned(text, [
         "cannot leave", "unable to leave", "unable to evacuate", "no way out",
         "doors blocked", "stairs submerged", "waist deep", "chest deep",
+        "कमर तक पानी", "सीने तक पानी", "నడుము లోతు", "ఛాతీ లోతు",
     ])
 
     immediate_hazard = _mentioned(text, [
         "water rising", "rising water", "surging", "water levels are continuing to rise",
         "rapidly rising", "current is strong", "electric", "live wire", "short circuit",
         "wall collapsed", "collapse", "gas leak",
+        "पानी बढ़ रहा", "बिजली का तार", "करंट", "दीवार गिर", "నీరు పెరుగు", "విద్యుత్ తీగ", "గోడ కూలి",
     ])
 
     count = max(0, int(people_affected))
     if count <= 0:
-        match = re.search(r"(\d+)\s*(people|persons|residents|citizens|members|souls)", text)
+        match = re.search(r"(\d+)\s*(people|persons|residents|citizens|members|souls|लोग|व्यक्ति|మంది|వ్యక్తులు)", text)
         if match:
             try:
                 count = int(match.group(1))
             except ValueError:
                 count = 0
-        elif any(k in text for k in ["three people", "three residents"]):
+        elif any(k in text for k in ["three people", "three residents", "तीन लोग", "ముగ్గురు"]):
             count = 3
-        elif any(k in text for k in ["two people", "two residents"]):
+        elif any(k in text for k in ["two people", "two residents", "दो लोग", "ఇద్దరు"]):
             count = 2
-        elif "family" in text:
+        elif any(k in text for k in ["family", "परिवार", "కుటుంబం"]):
             count = 4
 
     medical_emergency = _mentioned(text, [
         "medical", "doctor", "ambulance", "heart", "oxygen", "unconscious", "injury", "injured", "bleeding",
+        "अस्पताल", "एम्बुलेंस", "चोट", "बेहोश", "ऑक्सीजन", "వైద్య", "ఆసుపత్రి", "అంబులెన్స్", "గాయ",
     ])
 
-    if any(k in text for k in ["rescue", "boat", "drowning", "swept", "stranded in water", "water entered", "residential building"]):
-        if stranded or "rescue" in text or "musi" in text:
+    if any(k in text for k in [
+        "rescue", "boat", "drowning", "swept", "stranded in water", "water entered", "residential building",
+        "बचाव", "नाव", "डूब", "पानी भर", "రక్షణ", "పడవ", "మునిగి", "వరద నీరు",
+    ]):
+        if stranded or any(k in text for k in ["rescue", "musi", "बचाव", "नाव", "రక్షణ", "పడవ"]):
             ai_category = "Water Rescue"
         else:
             ai_category = "Flooded Building"
     elif medical_emergency:
         ai_category = "Medical Emergency"
-    elif any(k in text for k in ["road", "traffic", "highway", "flyover", "metro", "waterlogged road", "blockage", "jam"]):
+    elif any(k in text for k in [
+        "road", "traffic", "highway", "flyover", "metro", "waterlogged road", "blockage", "jam",
+        "सड़क", "रास्ता बंद", "ट्रैफिक", "जाम", "రహదారి", "రోడ్డు", "ట్రాఫిక్", "అడ్డు",
+    ]):
         ai_category = "Road Blockage"
-    elif any(k in text for k in ["bridge", "pole", "transformer", "wall collapse", "culvert", "drain broken"]):
+    elif any(k in text for k in [
+        "bridge", "pole", "transformer", "wall collapse", "culvert", "drain broken",
+        "खंभा", "ट्रांसफार्मर", "पुल", "बिजली", "नाला", "స్తంభం", "ట్రాన్స్‌ఫార్మర్", "వంతెన", "డ్రైనేజీ",
+    ]):
         ai_category = "Infrastructure Damage"
-    elif any(k in text for k in ["building", "apartment", "house", "cellar", "basement", "floor", "parking"]):
+    elif any(k in text for k in [
+        "building", "apartment", "house", "cellar", "basement", "floor", "parking",
+        "घर", "इमारत", "मकान", "बेसमेंट", "ఇల్లు", "భవనం", "అపార్ట్‌మెంట్", "సెల్లార్",
+    ]):
         ai_category = "Flooded Building"
     else:
         ai_category = "Other"
@@ -547,3 +565,129 @@ def triage_incident(
     if not _is_groq_configured() or config.OFFLINE_MODE:
         _TRIAGE_CACHE[content_hash] = dict(fallback_result)
     return fallback_result
+
+
+def detect_likely_duplicate(
+    zone_id: str,
+    description: str,
+    location_text: str,
+    existing_incidents: list[dict[str, Any]],
+    *,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+) -> Optional[dict[str, Any]]:
+    """
+    Flag a likely duplicate against open (non-Resolved) incidents in the same zone
+    using token Jaccard similarity and optional spatial proximity (<= 0.25 km).
+    Returns {matched_incident_id, similarity, reason} or None. Officer approval remains required.
+    """
+    import math
+
+    def _tokens(s: str) -> set[str]:
+        return {w for w in re.findall(r"[\w\u0900-\u097f\u0c00-\u0c7f]+", (s or "").lower()) if len(w) >= 2}
+
+    new_toks = _tokens(f"{description} {location_text}")
+    best: Optional[dict[str, Any]] = None
+    best_score = 0.0
+
+    for inc in existing_incidents:
+        if inc.get("status") == "Resolved" or inc.get("zone_id") != zone_id:
+            continue
+        inc_toks = _tokens(f"{inc.get('description', '')} {inc.get('location_text', '')}")
+        union = new_toks | inc_toks
+        jaccard = (len(new_toks & inc_toks) / len(union)) if union else 0.0
+
+        near_coords = False
+        if (
+            latitude is not None
+            and longitude is not None
+            and inc.get("latitude") is not None
+            and inc.get("longitude") is not None
+        ):
+            dlat = math.radians(float(latitude) - float(inc["latitude"]))
+            dlon = math.radians(float(longitude) - float(inc["longitude"]))
+            a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(float(latitude))) * math.cos(math.radians(float(inc["latitude"]))) * math.sin(dlon / 2) ** 2
+            dist_km = 6371.0 * 2 * math.asin(min(1.0, math.sqrt(a)))
+            if dist_km <= 0.25:
+                near_coords = True
+
+        score = jaccard + (0.35 if near_coords else 0.0)
+        if (jaccard >= 0.45 or (near_coords and jaccard >= 0.20)) and score > best_score:
+            best_score = score
+            best = {
+                "matched_incident_id": inc["incident_id"],
+                "similarity": round(min(1.0, score), 3),
+                "reason": "Same zone and matching location/description" + (" within 250m" if near_coords else ""),
+            }
+    return best
+
+
+_FIXED_FOLLOWUP_QUESTIONS: dict[str, dict[str, list[str]]] = {
+    "en": {
+        "core": [
+            "Is floodwater currently rising inside the building or street?",
+            "Is anyone trapped, injured, elderly, a child, or needing urgent medical help?",
+            "Are there downed power lines or submerged electrical boxes nearby?",
+        ],
+    },
+    "hi": {
+        "core": [
+            "क्या इमारत या सड़क पर पानी अभी भी बढ़ रहा है?",
+            "क्या कोई व्यक्ति फंसा हुआ, घायल, बुजुर्ग, बच्चा या तत्काल चिकित्सा सहायता का जरूरतमंद है?",
+            "क्या आसपास बिजली के गिरे तार या पानी में डूबे ट्रांसफार्मर हैं?",
+        ],
+    },
+    "te": {
+        "core": [
+            "భవనం లేదా వీధిలో వరద నీరు ఇంకా పెరుగుతోందా?",
+            "ఎవరైనా చిక్కుకున్నారా, గాయపడ్డారా, వృద్ధులు, పిల్లలు లేదా తక్షణ వైద్య సహాయం అవసరమా?",
+            "దగ్గరలో తెగిన విద్యుత్ తీగలు లేదా నీటిలో మునిగిన విద్యుత్ బాక్సులు ఉన్నాయా?",
+        ],
+    },
+}
+
+
+def get_adaptive_followup_questions(category: str, language: str = "en") -> dict[str, Any]:
+    """
+    Return fixed safety-critical follow-up questions in EN/HI/TE.
+    Never invents unverified safety advice; keeps 108/100/101 contacts visible.
+    """
+    lang = language if language in _FIXED_FOLLOWUP_QUESTIONS else "en"
+    questions = list(_FIXED_FOLLOWUP_QUESTIONS[lang]["core"])
+    return {
+        "language": lang,
+        "category": category,
+        "questions": questions,
+        "emergency_numbers": {"ambulance": "108", "fire_rescue": "101", "police": "100"},
+    }
+
+
+def transcribe_voice_note(audio_path: str, mime_type: str = "audio/webm") -> dict[str, Any]:
+    """
+    Optional server-side transcription via Groq Whisper when GROQ_API_KEY is set
+    and OFFLINE_MODE is False. Always preserves the audio file if transcription
+    fails or is unavailable.
+    """
+    if config.OFFLINE_MODE or not _is_groq_configured():
+        return {"status": "unavailable", "transcript": None, "confidence": None}
+
+    try:
+        with open(audio_path, "rb") as f:
+            resp = requests.post(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"},
+                data={"model": "whisper-large-v3-turbo", "response_format": "verbose_json"},
+                files={"file": (os.path.basename(audio_path), f, mime_type)},
+                timeout=12,
+            )
+        if resp.status_code != 200:
+            return {"status": "failed", "transcript": None, "confidence": None}
+        data = resp.json()
+        text = (data.get("text") or "").strip()
+        return {
+            "status": "ok" if text else "empty",
+            "transcript": text or None,
+            "confidence": None,  # Whisper verbose_json does not return calibrated word accuracy
+        }
+    except Exception:
+        return {"status": "failed", "transcript": None, "confidence": None}

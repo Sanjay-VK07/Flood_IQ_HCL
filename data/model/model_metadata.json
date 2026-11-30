@@ -1,13 +1,21 @@
 {
-  "model_type": "LogisticRegression (log1p rainfall + StandardScaler; unbalanced for honest probabilities)",
-  "task": "Binary flood-event likelihood (relative index)",
-  "trained_at": "2026-11-29T15:53:52.761407+00:00",
+  "model_type": "random_forest (Platt-calibrated, class_weight=balanced)",
+  "task": "Binary flood-event likelihood estimate (supporting signal alongside rule-based index)",
+  "trained_at": "2026-11-30T11:45:23.339867+00:00",
   "feature_columns": [
+    "rainfall_1h",
+    "rainfall_3h",
+    "rainfall_6h",
     "rainfall_24h",
+    "rainfall_72h",
     "elevation_m"
   ],
   "inference_mapping": {
-    "rainfall_24h": "Operator simulated / live rainfall (mm), interpreted as 24h accumulation",
+    "rainfall_1h": "1h rainfall (mm)",
+    "rainfall_3h": "3h rainfall (mm)",
+    "rainfall_6h": "6h rainfall (mm)",
+    "rainfall_24h": "24h rainfall (mm)",
+    "rainfall_72h": "72h rainfall (mm)",
     "elevation_m": "Per-zone SRTM elevation (metres)"
   },
   "training_rows_used": 20557,
@@ -18,16 +26,19 @@
   "base_rate_positive": 0.02802,
   "excluded": "label == 'uncertain' rows are excluded from supervised training",
   "metrics": {
-    "roc_auc": 0.891,
-    "pr_auc_average_precision": 0.7966,
+    "roc_auc": 0.945,
+    "pr_auc": 0.8055,
+    "brier_score": 0.0063,
     "precision_at_0.5": 1.0,
-    "recall_at_0.5": 0.6044,
-    "f1_at_0.5": 0.7534,
-    "confusion_at_0.5": {
-      "true_positive": 55,
+    "recall_at_0.5": 0.6154,
+    "f1_at_0.5": 0.7619,
+    "recall_at_precision_80": 0.7802,
+    "false_alarm_rate": 0.0,
+    "confusion_matrix": {
+      "true_positive": 56,
       "false_positive": 0,
       "true_negative": 6986,
-      "false_negative": 36
+      "false_negative": 35
     },
     "evaluation": "chronological_holdout_event_grouped",
     "split_cutoff_date": "2020-01-01",
@@ -41,21 +52,40 @@
   },
   "feature_importance": [
     {
+      "feature": "log1p(rainfall_1h)",
+      "standardized_coefficient": -0.2159,
+      "direction": "decreases likelihood"
+    },
+    {
+      "feature": "log1p(rainfall_3h)",
+      "standardized_coefficient": 0.063,
+      "direction": "increases likelihood"
+    },
+    {
+      "feature": "log1p(rainfall_6h)",
+      "standardized_coefficient": 0.1744,
+      "direction": "increases likelihood"
+    },
+    {
       "feature": "log1p(rainfall_24h)",
-      "standardized_coefficient": 1.8184,
+      "standardized_coefficient": 0.7878,
+      "direction": "increases likelihood"
+    },
+    {
+      "feature": "log1p(rainfall_72h)",
+      "standardized_coefficient": 0.6895,
       "direction": "increases likelihood"
     },
     {
       "feature": "elevation_m",
-      "standardized_coefficient": 0.046,
+      "standardized_coefficient": 0.0162,
       "direction": "increases likelihood"
     }
   ],
   "honesty_notes": [
-    "Demonstration model; not a validated operational flood forecast.",
-    "Shown alongside \u2014 not instead of \u2014 the explainable risk heuristic.",
-    "Negative controls (label 0) are restricted to days with < 2.0 mm rainfall while >= 2.0 mm unrecorded days are excluded as 'uncertain'; precision/AUC reflect this dry-vs-flood separation rather than rainy non-flood discrimination.",
-    "Positive rows span 316 flood events across Hyderabad and 300km+ India records (10m\u20132759m elevation), so elevation_m does not isolate intra-Hyderabad flood susceptibility.",
-    "Accuracy is intentionally not reported (meaningless under ~2.8% base rate)."
+    "Supporting likelihood estimate only \u2014 not a flood depth or inundation-time prediction.",
+    "Shown alongside \u2014 not instead of \u2014 the explainable risk heuristic R = 0.40P + 0.30D + 0.30L.",
+    "Negative controls (label 0) are restricted to days with < 2.0 mm rainfall while >= 2.0 mm unrecorded days are excluded as 'uncertain'.",
+    "See data/model/metrics.json and MODEL_CARD.md for baseline comparisons and limitations."
   ]
 }

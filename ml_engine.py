@@ -82,18 +82,14 @@ def _band(index: float) -> str:
 def predict_flood_likelihood(
     rainfall_24h: float,
     elevation_m: Optional[float],
+    *,
+    rainfall_1h: Optional[float] = None,
+    rainfall_3h: Optional[float] = None,
+    rainfall_6h: Optional[float] = None,
+    rainfall_72h: Optional[float] = None,
 ) -> dict[str, Any]:
     """
-    Return a data-driven flood-likelihood index for one zone.
-
-    Args:
-        rainfall_24h: 24h rainfall in mm (the operator simulated / live value).
-        elevation_m: zone SRTM elevation in metres (None falls back to a Hyderabad
-                     median so the model still runs).
-
-    Returns a dict with:
-        available (bool), likelihood_index (0–100) | None, band (str) | None,
-        source (str), note (str).
+    Return a calibrated data-driven flood-likelihood estimate (0–100) for one zone.
     """
     _ensure_loaded()
     if _model is None:
@@ -103,22 +99,49 @@ def predict_flood_likelihood(
             "band": None,
             "source": "model_unavailable",
             "note": _load_error or "Model not loaded.",
+            "top_drivers": [],
         }
 
     # Elevation fallback: median of the 5 Hyderabad pilot zones (~540 m).
     elev = float(elevation_m) if elevation_m is not None else 540.0
+    r24 = max(0.0, float(rainfall_24h))
+    r1 = float(rainfall_1h) if rainfall_1h is not None else round(r24 / 12.0, 2)
+    r3 = float(rainfall_3h) if rainfall_3h is not None else round(r24 / 5.0, 2)
+    r6 = float(rainfall_6h) if rainfall_6h is not None else round(r24 / 3.0, 2)
+    r72 = float(rainfall_72h) if rainfall_72h is not None else r24
+
     try:
         import numpy as np
 
-        features = np.array([[float(rainfall_24h), elev]], dtype=float)
+        expected = (_metadata or {}).get("feature_columns") or [
+            "rainfall_1h",
+            "rainfall_3h",
+            "rainfall_6h",
+            "rainfall_24h",
+            "rainfall_72h",
+            "elevation_m",
+        ]
+        if len(expected) == 2:
+            features = np.array([[r24, elev]], dtype=float)
+        else:
+            features = np.array([[r1, r3, r6, r24, r72, elev]], dtype=float)
         proba = float(_model.predict_proba(features)[0][1])
         index = round(max(0.0, min(100.0, proba * 100.0)), 1)
+        drivers = [
+            f"24h rainfall: {r24:.1f} mm",
+            f"6h rainfall: {r6:.1f} mm",
+            f"Zone elevation: {elev:.0f} m",
+        ]
         return {
             "available": True,
             "likelihood_index": index,
             "band": _band(index),
-            "source": "logistic_regression_historical_archive",
-            "note": "Relative likelihood index from historical archive; shown alongside the risk heuristic.",
+            "source": "calibrated_random_forest_historical_archive",
+            "top_drivers": drivers,
+            "note": (
+                "Calibrated statistical estimate from historical archive — "
+                "supporting signal only, not a flood depth or inundation-time prediction."
+            ),
         }
     except Exception as exc:  # pragma: no cover - defensive
         return {
