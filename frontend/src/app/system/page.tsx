@@ -211,7 +211,7 @@ export default function SystemInfoPage() {
 
           <div className="p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] space-y-1">
             <div>
-              <b className="text-[var(--text-primary)]">Model Selection Decision:</b> The Calibrated Soft-Voting Ensemble (Random Forest + XGBoost) is chosen as the primary inference engine because it delivers the highest overall F1 score (0.8258) while maintaining 100% precision (0 false alarms) and high flood recall (70.33%). XGBoost achieves the maximum individual flood recall (74.73%, 68/91 events caught), providing vital sensitivity for early warnings.
+              <b className="text-[var(--text-primary)]">Model Selection Decision:</b> The Calibrated Soft-Voting Ensemble (Random Forest + XGBoost) is chosen as the primary inference engine because it delivers the highest overall F1 score ({at05(models.ensemble_rf_xgb, "f1").toFixed(4)}) at {(at05(models.ensemble_rf_xgb, "precision") * 100).toFixed(1)}% precision ({models.ensemble_rf_xgb?.confusion_matrix?.false_positive ?? 0} false alarms) and {(at05(models.ensemble_rf_xgb, "recall") * 100).toFixed(1)}% flood recall. XGBoost achieves the maximum individual flood recall ({(at05(models.xgboost, "recall") * 100).toFixed(2)}%, {models.xgboost?.confusion_matrix?.true_positive ?? 0}/91 events caught), providing vital sensitivity for early warnings.
             </div>
           </div>
         </div>

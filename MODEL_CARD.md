@@ -10,7 +10,7 @@ FloodIQ upgrades its predictive disaster-intelligence layer by benchmarking and 
 1. **Model 1: Logistic Regression** — Baseline model with StandardScaler normalization and log1p feature transformation.
 2. **Model 2: Random Forest** — Tuned ensemble classifier (`n_estimators=200`, `max_depth=8`, `min_samples_leaf=4`, `class_weight='balanced'`).
 3. **Model 3: XGBoost** — High-sensitivity gradient boosted trees with explicit class-imbalance weighting (`scale_pos_weight=26.79`, `max_depth=4`, `learning_rate=0.05`, `reg_alpha=0.1`, `reg_lambda=1.0`).
-4. **Ensemble Candidate: Calibrated Soft-Voting Ensemble (Random Forest + XGBoost)** — Soft-probability consensus combining RF's zero false alarm rate with XGBoost's high flood sensitivity.
+4. **Ensemble Candidate: Calibrated Soft-Voting Ensemble (Random Forest + XGBoost)** — Soft-probability consensus combining RF's high precision with XGBoost's high flood sensitivity.
 
 Predictions are output as **calibrated probabilities (0.0–1.0)**, **discrete risk categories** (`Low`, `Moderate`, `High`, `Critical`), **forecast horizons** (`Nowcast`, `3h`, `6h`, `24h`), and **real-time TreeSHAP feature attributions**.
 
@@ -31,16 +31,16 @@ To strictly prevent temporal data leakage and optimistic bias, data splits are c
 | Model Candidate | Recall (@0.5) | Precision (@0.5) | F1 Score | ROC-AUC | PR-AUC | Brier Score | Confusion Matrix (TP / FP / TN / FN) |
 |---|---|---|---|---|---|---|---|
 | **Logistic Regression (Baseline)** | 62.64% | 100.0% | 0.7703 | 0.9842 | 0.8295 | 0.0042 | TP: 57 · FP: 0 · TN: 6,986 · FN: 34 |
-| **Random Forest (Tuned)** | 64.84% | 100.0% | 0.7867 | 0.9782 | 0.8078 | 0.0050 | TP: 59 · FP: 0 · TN: 6,986 · FN: 32 |
-| **XGBoost (High Sensitivity)** | **74.73%** | 88.31% | 0.8095 | 0.9778 | 0.8043 | 0.0072 | TP: 68 · FP: 9 · TN: 6,977 · FN: 23 |
-| **Soft-Voting Ensemble (RF + XGB)** | 70.33% | **100.0%** | **0.8258** | 0.9783 | 0.8081 | 0.0057 | TP: 64 · FP: 0 · TN: 6,986 · FN: 27 |
+| **Random Forest (Tuned)** | 68.13% | 98.41% | 0.8052 | 0.9821 | 0.8159 | 0.0049 | TP: 62 · FP: 1 · TN: 6,985 · FN: 29 |
+| **XGBoost (High Sensitivity)** | **73.63%** | 81.71% | 0.7746 | 0.9789 | 0.7979 | 0.0073 | TP: 67 · FP: 15 · TN: 6,971 · FN: 24 |
+| **Soft-Voting Ensemble (RF + XGB)** | 70.33% | 96.97% | **0.8153** | **0.9812** | **0.8101** | 0.0057 | TP: 64 · FP: 2 · TN: 6,984 · FN: 27 |
 | *Baseline: Rain >= 50mm Threshold* | 21.98% | 100.0% | 0.3604 | 0.8895 | 0.7950 | 0.0083 | TP: 20 · FP: 0 · TN: 6,986 · FN: 71 |
 | *Baseline: Heuristic Rule Engine* | 14.29% | 100.0% | 0.2500 | 0.8895 | 0.7950 | 0.0943 | TP: 13 · FP: 0 · TN: 6,986 · FN: 78 |
 
 ### Key Model Selection Findings:
-1. **XGBoost achieves the highest flood recall (74.73% vs 62.64% baseline)**, successfully capturing 68 of 91 real flood days (minimizing catastrophic false negatives in disaster warning).
-2. **Random Forest achieves 100% precision (0 false alarms)** on the holdout test set with 64.84% recall.
-3. **The Soft-Voting Ensemble (Random Forest + XGBoost)** achieves the optimal operational trade-off: **100% precision, 70.33% recall, and the highest overall F1 score (0.8258)**. It is selected as the primary default inference model.
+1. **XGBoost achieves the highest flood recall (73.63% vs 62.64% baseline)**, successfully capturing 67 of 91 real flood days (minimizing catastrophic false negatives in disaster warning).
+2. **Random Forest achieves 98.41% precision (1 false alarm)** on the holdout test set with 68.13% recall.
+3. **The Soft-Voting Ensemble (Random Forest + XGBoost)** achieves the optimal operational trade-off: **96.97% precision (2 false alarms)**, **70.33% recall, and the highest overall F1 score (0.8153)**. It is selected as the primary default inference model.
 4. All machine learning candidates heavily outperform naive 50mm rainfall thresholding (21.98% recall) and simple heuristic scoring (14.29% recall).
 
 ---
@@ -51,13 +51,13 @@ To ensure transparent decision-making for municipal disaster managers, predictio
 
 | Rank | Feature | Mean Absolute SHAP Value | Domain Interpretation |
 |---|---|---|---|
-| **1** | `soil_moisture` | **3.3159** | Volumetric surface soil moisture (determines whether ground absorbs or sheds rainfall). |
-| **2** | `rainfall_24h` | **0.8946** | 24-hour accumulated rainfall (primary volume driver of regional inundation). |
-| **3** | `rainfall_72h` | **0.6225** | 72-hour antecedent rainfall (catchment pre-saturation and water-table elevation). |
-| **4** | `rainfall_6h` | **0.0842** | Short-duration intense rainfall bursts (urban drainage overwhelm). |
-| **5** | `elevation_m` | **0.0676** | SRTM 90m terrain elevation (low-lying terrain drives gravity pooling). |
-| **6** | `rainfall_1h` | **0.0567** | 1-hour peak downpour rate. |
-| **7** | `rainfall_3h` | **0.0295** | 3-hour precipitation burst intensity. |
+| **1** | `soil_moisture` | **3.2894** | Volumetric surface soil moisture (determines whether ground absorbs or sheds rainfall). |
+| **2** | `rainfall_24h` | **0.9042** | 24-hour accumulated rainfall (primary volume driver of regional inundation). |
+| **3** | `rainfall_72h` | **0.5886** | 72-hour antecedent rainfall (catchment pre-saturation and water-table elevation). |
+| **4** | `elevation_m` | **0.0840** | SRTM 90m terrain elevation (low-lying terrain drives gravity pooling). |
+| **5** | `rainfall_1h` | **0.0697** | 1-hour peak downpour rate. |
+| **6** | `rainfall_6h` | **0.0692** | Short-duration intense rainfall bursts (urban drainage overwhelm). |
+| **7** | `rainfall_3h` | **0.0316** | 3-hour precipitation burst intensity. |
 
 > **Important Disclosure:** SHAP values represent statistical attribution within the model, not hydraulic proof of causation.
 
