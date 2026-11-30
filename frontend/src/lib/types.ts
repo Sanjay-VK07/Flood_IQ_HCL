@@ -648,14 +648,6 @@ export interface SystemStatusResponse {
     cache_entries?: number;
     cache_hits?: number;
   };
-  radar?: {
-    available: boolean;
-    data_type: string;
-    tile_url_template: string | null;
-    attribution: string;
-    latest_frame_time?: number | null;
-    past_frame_count?: number;
-  };
   ml_model?: FloodModelStatus;
   database: {
     engine: string;

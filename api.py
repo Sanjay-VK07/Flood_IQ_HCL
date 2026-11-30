@@ -93,7 +93,7 @@ from data_pipeline import (
     build_training_dataset,
     get_dataset_status,
 )
-from geo_context import get_rainviewer_radar, get_zone_osm_context
+from geo_context import get_zone_osm_context
 from weather import get_forecast_for_zones, get_rainfall_for_zones, get_weather_status
 from ml_engine import get_model_status, predict_flood_likelihood
 from multi_hazard_engine import HAZARD_LABELS, build_overview, get_hazard_guidance
@@ -1539,7 +1539,6 @@ def api_system_status(
         "weather": w_status,
         "ai": ai_status,
         "ml_model": get_model_status(),
-        "radar": get_rainviewer_radar(),
         "database": {
             "engine": "SQLite (WAL Mode)",
             "incident_count": len(incidents),
@@ -1576,11 +1575,6 @@ def api_system_status(
             "AI/fallback triage assists intake; human operators retain sole dispatch authority.",
         ],
     }
-
-
-@app.get("/api/geo/radar")
-def api_geo_radar() -> dict[str, Any]:
-    return get_rainviewer_radar()
 
 
 @app.get("/api/geo/osm/{zone_id}")

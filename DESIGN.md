@@ -9,7 +9,7 @@
 ## 1. Brand Identity
 - **Tone:** High-trust institutional civic intelligence — calm, daylight-readable in Light Mode, tactical high-contrast in Dark Mode, free of clutter.
 - **Logo Mark:** Rounded square (`8px` radius) in primary teal (`#0d9488` / `#21c7b7`) containing a wave/shield glyph, paired with **FloodIQ** and **Disaster Management Platform** / portal subtitle.
-- **Terminology:** Always distinguish AI-assisted incident triage (`Groq AI` vs `Rule-Based Fallback`) from deterministic flood-risk heuristics (`R = 0.40P + 0.30D + 0.30L`) and radar imagery (`RainViewer`).
+- **Terminology:** Always distinguish AI-assisted incident triage (`Groq AI` vs `Rule-Based Fallback`) from deterministic flood-risk heuristics (`R = 0.40P + 0.30D + 0.30L`), and map basemaps (Schematic, Satellite, Terrain 3D).
 
 ---
 

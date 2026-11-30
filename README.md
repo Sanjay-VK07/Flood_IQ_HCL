@@ -118,7 +118,7 @@ Because confirmed flood rows are rare (576 flood rows vs 19,981 low-rainfall `< 
 
 ## Offline Demonstration (no internet)
 
-FloodIQ is built to run **fully offline**. External services (Open-Meteo, RainViewer radar, OSM Overpass, Groq) all degrade gracefully, and the map uses a **local schematic** (`frontend/public/hyderabad_context.geojson`) so it never renders blank — real OpenStreetMap street tiles are an opt-in toggle that needs internet.
+FloodIQ is built to run **fully offline**. External services (Open-Meteo, OSM Overpass, Groq) all degrade gracefully, and the map uses a **local schematic** (`frontend/public/hyderabad_context.geojson`) so it never renders blank — real OpenStreetMap street tiles are an opt-in toggle that needs internet.
 
 **One-time setup (while online):**
 ```bash

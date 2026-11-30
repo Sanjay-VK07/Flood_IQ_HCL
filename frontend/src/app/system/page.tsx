@@ -338,7 +338,7 @@ export default function SystemInfoPage() {
               <b className="text-[var(--text-primary)]">AI Incident Triage:</b> Groq performs structured emergency report triage (with deterministic rule-based fallback); it does not forecast floods or authorize dispatch.
             </li>
             <li>
-              <b className="text-[var(--text-primary)]">External Data:</b> Open-Meteo (weather data &amp; 2010–2025 archive), RainViewer (radar imagery), OpenTopoData (SRTM 90m elevation), and OpenStreetMap Overpass use caching and offline fallbacks.
+              <b className="text-[var(--text-primary)]">External Data:</b> Open-Meteo (weather data &amp; 2010–2025 archive), OpenTopoData (SRTM 90m elevation), and OpenStreetMap Overpass use caching and offline fallbacks.
             </li>
           </ul>
         </div>

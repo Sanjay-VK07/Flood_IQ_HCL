@@ -43,7 +43,7 @@ FloodIQ is an end-to-end operational flood response platform designed for urban 
 │       ├── response_engine.py  (triage + allocation)        │
 │       ├── weather.py      (Open-Meteo live / archive)      │
 │       ├── data_pipeline.py  (Zenodo + SRTM + archive)      │
-│       └── geo_context.py (RainViewer radar + OSM)         │
+│       └── geo_context.py (OpenStreetMap context)         │
 └───────────┬───────────────┬───────────────────────────────┘
             │               │
      SQLite (WAL)    External APIs (online only)
@@ -317,7 +317,6 @@ Score is scaled to 0–100. Bands: Critical ≥ 75, High ≥ 50, Moderate ≥ 25
 | GET | `/api/dataset/status` | None | Dataset provenance + class distribution |
 | POST | `/api/dataset/refresh` | authority | Trigger dataset rebuild from APIs |
 | GET | `/api/dataset/download` | None | Download raw training CSV |
-| GET | `/api/geo/radar` | None | RainViewer radar tile metadata |
 | GET | `/api/geo/osm/{zone_id}` | None | OSM context for a zone |
 | POST | `/api/demo/reset` | authority | Reset to seeded demo state |
 

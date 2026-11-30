@@ -27,7 +27,7 @@ FloodIQ/
 ├── train_model.py              # Chronological event-grouped ML training script
 ├── ai_engine.py                # Groq structured-output triage + deterministic rule-based fallback
 ├── response_engine.py          # Priority scoring, team recommendation, allocation plan
-├── geo_context.py              # Local GeoJSON & RainViewer radar helpers
+├── geo_context.py              # Local GeoJSON & OpenStreetMap context helpers
 ├── data_pipeline.py            # Open-Meteo archive + SRTM + Zenodo flood dataset builder
 ├── data/
 │   ├── hyderabad_zones.json    # 5 Hyderabad assessment zones
@@ -101,7 +101,6 @@ FloodIQ/
 | `POST` | `/api/advisories` | `authority` | Publish advisory |
 | `POST` | `/api/advisories/{advisory_id}/deactivate` | `authority` | Deactivate advisory |
 | `GET` | `/api/system/status` | `authority` | AI, weather, dataset, model status |
-| `GET` | `/api/geo/radar` | Public | RainViewer radar tile config |
 | `GET` | `/api/geo/osm/{zone_id}` | Public | Local OSM context |
 | `GET` | `/api/dataset/status` | `authority` | Training dataset metadata |
 | `POST` | `/api/dataset/refresh` | `authority` | Rebuild dataset |

@@ -1,14 +1,12 @@
 """
-FloodIQ — Public Geographic & Radar Context Integrations
+FloodIQ — Public Geographic Context Integrations
 
-Selective free-API integrations that add genuine operational value beyond
+Selective free-API integration that adds genuine operational value beyond
 Open-Meteo (weather) and OpenTopoData (elevation):
-1. RainViewer (https://api.rainviewer.com/public/weather-maps.json):
-   Provides live radar precipitation tile URLs (explicitly labeled as Radar Imagery,
-   distinct from measured/historical/forecast/simulated rainfall).
-2. OpenStreetMap Overpass API (https://overpass-api.de/api/interpreter):
-   Provides cached road, waterway, bridge, and critical building counts around the
-   Hyderabad pilot zones (24h disk cache + graceful offline fallback).
+
+OpenStreetMap Overpass API (https://overpass-api.de/api/interpreter):
+Provides cached road, waterway, bridge, and critical building counts around the
+Hyderabad pilot zones (24h disk cache + graceful offline fallback).
 """
 
 from __future__ import annotations
@@ -22,63 +20,10 @@ import requests
 
 from config import OFFLINE_MODE, PROJECT_ROOT
 
-_RAINVIEWER_URL = "https://api.rainviewer.com/public/weather-maps.json"
 _OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 _OSM_CACHE_PATH = PROJECT_ROOT / "data" / "osm_zone_context_cache.json"
 
-_RAINVIEWER_CACHE: dict[str, Any] = {"fetched_at": 0.0, "data": None}
-_RAINVIEWER_TTL_SECONDS = 300  # 5 minutes
 _OSM_TTL_SECONDS = 86400       # 24 hours
-
-
-def get_rainviewer_radar() -> dict[str, Any]:
-    """
-    Fetch RainViewer radar precipitation tile metadata (5-minute cache).
-    Mandatory attribution: 'Weather data by RainViewer' (https://www.rainviewer.com).
-    """
-    now = time.time()
-    if _RAINVIEWER_CACHE["data"] is not None and (now - _RAINVIEWER_CACHE["fetched_at"]) < _RAINVIEWER_TTL_SECONDS:
-        return _RAINVIEWER_CACHE["data"]
-
-    if OFFLINE_MODE:
-        return {
-            "available": False,
-            "data_type": "Radar Imagery",
-            "tile_url_template": None,
-            "attribution": "Weather data by RainViewer (rainviewer.com)",
-            "error": "Offline mode enabled",
-        }
-
-    try:
-        resp = requests.get(_RAINVIEWER_URL, timeout=6)
-        resp.raise_for_status()
-        payload = resp.json()
-        host = payload.get("host", "https://tilecache.rainviewer.com")
-        past = payload.get("radar", {}).get("past", [])
-        latest = past[-1] if past else None
-        tile_url = f"{host}{latest['path']}/256/{{z}}/{{x}}/{{y}}/2/1_1.png" if latest else None
-
-        result = {
-            "available": bool(tile_url),
-            "data_type": "Radar Imagery",
-            "host": host,
-            "latest_frame_time": latest.get("time") if latest else None,
-            "past_frame_count": len(past),
-            "tile_url_template": tile_url,
-            "attribution": "Weather data by RainViewer (rainviewer.com)",
-            "licence_note": "Free for personal, educational, and small-scale non-commercial use with mandatory attribution.",
-        }
-        _RAINVIEWER_CACHE["fetched_at"] = now
-        _RAINVIEWER_CACHE["data"] = result
-        return result
-    except Exception as exc:
-        return {
-            "available": False,
-            "data_type": "Radar Imagery",
-            "tile_url_template": None,
-            "attribution": "Weather data by RainViewer (rainviewer.com)",
-            "error": str(exc),
-        }
 
 
 def _load_osm_cache() -> dict[str, Any]:
