@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import requests
@@ -33,6 +34,12 @@ USGS_FEED_URL = (
     "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson"
 )
 OPEN_METEO_URL = config.OPEN_METEO_BASE_URL
+# Free, keyless fallback: Open-Meteo rate-limits shared cloud egress IPs (HTTP 429),
+# so deployment hosts fall back to MET Norway's live Locationforecast.
+MET_NORWAY_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+MET_NORWAY_USER_AGENT = (
+    "FloodIQ/1.0 (Hyderabad flood-resilience demo; contact: demo@floodiq.local)"
+)
 
 _CACHE_TTL_SEC = 600
 _heat_cache: dict[str, Any] = {"at": 0.0, "data": None}
@@ -112,7 +119,7 @@ def _heat_score(hi_c: float) -> float:
     return max(0.0, min(100.0, (hi_c - 27.0) / 27.0 * 100.0))
 
 
-def _fetch_heat_zone(z: dict[str, Any]) -> dict[str, Any]:
+def _fetch_heat_zone_open_meteo(z: dict[str, Any]) -> dict[str, Any]:
     params = {
         "latitude": z["latitude"],
         "longitude": z["longitude"],
@@ -156,6 +163,84 @@ def _fetch_heat_zone(z: dict[str, Any]) -> dict[str, Any]:
         "risk_level": risk_level_from_score(score),
         "reasons": _heat_reasons(temp_c, cur_hi, peak_hi),
     }
+
+
+def _fetch_heat_zone_metno(z: dict[str, Any]) -> dict[str, Any]:
+    """Live heat readings from MET Norway when Open-Meteo is rate-limited."""
+    resp = requests.get(
+        MET_NORWAY_URL,
+        params={"lat": round(z["latitude"], 4), "lon": round(z["longitude"], 4)},
+        headers={"User-Agent": MET_NORWAY_USER_AGENT},
+        timeout=config.WEATHER_API_TIMEOUT,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    series = (
+        ((payload.get("properties") or {}).get("timeseries") or [])
+        if isinstance(payload, dict)
+        else []
+    )
+    if not series:
+        raise ValueError("MET Norway returned no forecast series")
+
+    now = datetime.now(timezone.utc)
+    current_temp: Optional[float] = None
+    current_rh: Optional[float] = None
+    peak_hi: Optional[float] = None
+    peak_at: Optional[str] = None
+    for item in series:
+        if not isinstance(item, dict):
+            continue
+        data = item.get("data") or {}
+        details = (data.get("instant") or {}).get("details") or {}
+        temp = details.get("air_temperature")
+        rh = details.get("relative_humidity")
+        try:
+            stamp = datetime.fromisoformat(str(item.get("time")).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        if current_temp is None and stamp >= now - timedelta(hours=1):
+            current_temp = float(temp) if temp is not None else None
+            current_rh = float(rh) if rh is not None else None
+        if stamp > now + timedelta(hours=48):
+            break
+        if temp is None or rh is None:
+            continue
+        hi = _heat_index_c(float(temp), float(rh))
+        if peak_hi is None or hi > peak_hi:
+            peak_hi = hi
+            peak_at = stamp.isoformat()
+
+    cur_hi = (
+        _heat_index_c(current_temp, current_rh)
+        if current_temp is not None and current_rh is not None
+        else None
+    )
+    score = _heat_score(peak_hi if peak_hi is not None else (cur_hi or 0.0))
+    return {
+        "available": True,
+        "source": "met_norway",
+        "temperature_c": round(current_temp, 1) if current_temp is not None else None,
+        "relative_humidity": round(current_rh, 1) if current_rh is not None else None,
+        "apparent_c": round(cur_hi, 1) if cur_hi is not None else None,
+        "heat_index_c": round(cur_hi, 1) if cur_hi is not None else None,
+        "peak_heat_index_c": round(peak_hi, 1) if peak_hi is not None else None,
+        "peak_at": peak_at,
+        "risk_score": round(score, 1),
+        "risk_level": risk_level_from_score(score),
+        "reasons": _heat_reasons(current_temp, cur_hi, peak_hi),
+    }
+
+
+def _fetch_heat_zone(z: dict[str, Any]) -> dict[str, Any]:
+    """Open-Meteo heat fetch with a live MET Norway fallback."""
+    try:
+        return _fetch_heat_zone_open_meteo(z)
+    except Exception as exc:  # provider/network failure — try the fallback live feed
+        primary_error = f"Open-Meteo {type(exc).__name__}"
+    row = _fetch_heat_zone_metno(z)
+    row["fallback_reason"] = primary_error
+    return row
 
 
 def _heat_reasons(temp_c: Any, cur_hi: Optional[float], peak_hi: Optional[float]) -> list[str]:
@@ -226,36 +311,50 @@ def get_heat_assessment(
 
     per_zone: list[dict[str, Any]] = []
     errors: list[str] = []
-    for z in zones:
-        try:
-            row = _fetch_heat_zone(z)
-            per_zone.append(
-                {
-                    "zone_id": z["zone_id"],
-                    "zone_name": z["zone_name"],
-                    "latitude": z["latitude"],
-                    "longitude": z["longitude"],
-                    **row,
-                }
-            )
-        except Exception as exc:  # provider/network failure per zone
-            errors.append(f"{z['zone_id']}: {type(exc).__name__}")
+    if zones:
+        workers = min(5, len(zones))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(_fetch_heat_zone, z): z for z in zones}
+            for future in as_completed(futures):
+                z = futures[future]
+                try:
+                    row = future.result()
+                except Exception as exc:  # both live providers failed for this zone
+                    errors.append(f"{z['zone_id']}: {type(exc).__name__}")
+                    continue
+                per_zone.append(
+                    {
+                        "zone_id": z["zone_id"],
+                        "zone_name": z["zone_name"],
+                        "latitude": z["latitude"],
+                        "longitude": z["longitude"],
+                        **row,
+                    }
+                )
 
     if not per_zone:
+        reason = "Live heat feed unavailable."
+        if errors:
+            reason = f"Live heat feed unavailable ({'; '.join(errors[:3])})."
         return {
             "available": False,
             "data_source": "open_meteo",
-            "source_label": "Open-Meteo (temperature/humidity)",
-            "reason": "Live heat feed unavailable.",
+            "source_label": "Open-Meteo / MET Norway (temperature/humidity)",
+            "reason": reason,
             "errors": errors,
             "fetched_at": None,
             "zones": [],
         }
 
+    used_metno = any(row.get("source") == "met_norway" for row in per_zone)
     result = {
         "available": True,
-        "data_source": "open_meteo",
-        "source_label": "Open-Meteo current + 48h hourly (temperature/humidity)",
+        "data_source": "met_norway" if used_metno else "open_meteo",
+        "source_label": (
+            "MET Norway current + 48h hourly (live fallback)"
+            if used_metno
+            else "Open-Meteo current + 48h hourly (temperature/humidity)"
+        ),
         "fetched_at": _now_iso(),
         "peak_horizon_hours": 48,
         "zones": sorted(per_zone, key=lambda r: r["risk_score"], reverse=True),

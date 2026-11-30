@@ -126,7 +126,7 @@ export default function FloodRiskPage() {
           </p>
         </div>
         <Badge tone={isSim ? "moderate" : "accent"}>
-          {isSim ? `Demo / What-if (${rainfallMm} mm)` : "Live Open-Meteo Forecast"}
+          {isSim ? `Demo / What-if (${rainfallMm} mm)` : "Live Weather Forecast"}
         </Badge>
       </div>
 
@@ -351,7 +351,7 @@ export default function FloodRiskPage() {
             return (
               <>
                 <p className="text-[11px] text-[var(--text-secondary)] mb-2">
-                  {forecast.data_note || "Model estimates derived from live Open-Meteo rainfall forecasts. Not exact flood depth, precise timing, or confirmed affected areas."}
+                  {forecast.data_note || "Model estimates derived from live rainfall forecasts. Not exact flood depth, precise timing, or confirmed affected areas."}
                 </p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-[12px]">
@@ -432,7 +432,7 @@ export default function FloodRiskPage() {
           <b className="text-[var(--text-primary)]">ML Flood Probability (%)</b> is an empirical estimate from the calibrated XGBoost + Random Forest soft-voting ensemble (with real-time SHAP feature attribution). High ML probabilities act as an early-warning signal; authority approval remains mandatory before any emergency dispatch.
         </div>
         <p className="text-[11px] text-[var(--text-secondary)] mb-2">
-          The next 6-hour Open-Meteo precipitation outlook is shown separately; it does not change the illustrative heuristic risk score or represent a flood probability.
+          The next 6-hour precipitation outlook is shown separately; it does not change the illustrative heuristic risk score or represent a flood probability.
         </p>
         <table className="w-full text-[12px]">
           <thead>

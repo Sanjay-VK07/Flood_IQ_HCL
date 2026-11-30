@@ -1013,7 +1013,7 @@ export default function CitizenPortalPage() {
                     ? "No live assessment available"
                     : forecastCached
                     ? "Cached Assessment"
-                    : "Open-Meteo Live Forecast";
+                    : "Live Weather Forecast";
 
                   return (
                     <div className={`rounded-[14px] p-5 space-y-3 shadow-sm ${cardStyle}`}>
@@ -1033,7 +1033,7 @@ export default function CitizenPortalPage() {
                           </h1>
                           <p className="text-[12.5px] text-white/90 mt-1">
                             {isInitialLoading ? (
-                              "Fetching latest Open-Meteo rainfall forecast for all 5 assessment zones..."
+                              "Fetching the latest rainfall forecast for all 5 assessment zones..."
                             ) : topZone ? (
                               forecastCached ? (
                                 <>

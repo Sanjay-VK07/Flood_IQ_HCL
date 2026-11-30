@@ -215,7 +215,7 @@ export default function HazardsPage() {
             {data.demo_scenario
               ? "Scenario value — not live"
               : heat.available
-              ? heat.peak_level || "Live Open-Meteo"
+              ? heat.peak_level || heat.source_label || "Live weather feed"
               : heat.reason || "Live feed unavailable"}
           </div>
         </div>
@@ -422,7 +422,7 @@ export default function HazardsPage() {
               <p className="text-[10px] text-[var(--text-muted)]">
                 {data.demo_scenario
                   ? "Scenario mode: these heat readings are synthetic and must not be quoted as live weather."
-                  : "Temperature, humidity and heat index are live Open-Meteo readings for each zone; the level is derived from the 48h peak."}
+                  : "Temperature, humidity and heat index are live Open-Meteo or MET Norway readings for each zone; the level is derived from the 48h peak."}
               </p>
             </div>
           )}
@@ -554,10 +554,10 @@ export default function HazardsPage() {
       {/* Provenance */}
       <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[10.5px] text-[var(--text-muted)] leading-relaxed flex flex-wrap gap-x-4 gap-y-1">
         <span className="inline-flex items-center gap-1">
-          <Waves className="w-3 h-3" /> Flood: Open-Meteo forecast + explainable heuristic
+          <Waves className="w-3 h-3" /> Flood: Open-Meteo / MET Norway forecast + explainable heuristic
         </span>
         <span className="inline-flex items-center gap-1">
-          <Flame className="w-3 h-3" /> Heat: Open-Meteo temperature/humidity → heat index
+          <Flame className="w-3 h-3" /> Heat: Open-Meteo / MET Norway temperature/humidity → heat index
         </span>
         <span className="inline-flex items-center gap-1">
           <Activity className="w-3 h-3" /> Earthquake: USGS M2.5+ feed (7 days)

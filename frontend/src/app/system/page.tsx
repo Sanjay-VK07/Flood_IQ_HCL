@@ -68,7 +68,7 @@ export default function SystemInfoPage() {
           </div>
           <div className="text-[12px] text-[var(--text-secondary)]">
             {status.weather.connected
-              ? `Open-Meteo API active (Latency: ${status.weather.latency_ms} ms)`
+              ? `Live weather API active (Latency: ${status.weather.latency_ms != null ? `${status.weather.latency_ms} ms` : "fallback feed"})`
               : `Offline / Fallback active (${status.weather.error || "Using simulated or default rainfall"})`}
           </div>
         </div>

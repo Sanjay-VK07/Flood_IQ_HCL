@@ -313,12 +313,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     isSim ? "bg-[var(--critical)]" : "bg-[var(--accent)]"
                   }`}
                 />
-                {isSim ? "Demo / What-if Mode" : "Live Open-Meteo Forecast"}
+                {isSim ? "Demo / What-if Mode" : "Live Weather Forecast"}
               </span>
 
               <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] font-medium text-[var(--text-secondary)]">
                 <CloudRain className="w-3.5 h-3.5 text-[var(--accent)]" />
-                {isSim ? `What-if Input: ${rainfallMm} mm` : "Open-Meteo Forecast (Auto)"}
+                {isSim ? `What-if Input: ${rainfallMm} mm` : "Weather Forecast (Auto)"}
               </span>
             </div>
 

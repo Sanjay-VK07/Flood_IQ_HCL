@@ -40,6 +40,18 @@ logger = logging.getLogger(__name__)
 _weather_cache: Dict[str, Dict[str, Any]] = {}
 _CACHE_TTL_SECONDS = 300  # 5 minutes
 
+# ---------------------------------------------------------------------------
+# MET Norway fallback (free, no API key)
+# ---------------------------------------------------------------------------
+# Open-Meteo's keyless tier rate-limits shared cloud egress IPs (HTTP 429),
+# which is what production deployments such as Render hit. MET Norway's
+# Locationforecast provides hourly precipitation, temperature and humidity
+# with no key, so it is used as a live fallback — never as fabricated sample data.
+MET_NORWAY_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+MET_NORWAY_USER_AGENT = (
+    "FloodIQ/1.0 (Hyderabad flood-resilience demo; contact: demo@floodiq.local)"
+)
+
 
 def _cache_key(lat: float, lon: float) -> str:
     """Generate a cache key from rounded coordinates."""
@@ -56,7 +68,7 @@ def _is_cache_valid(entry: Dict[str, Any]) -> bool:
 # Open-Meteo API fetch
 # ---------------------------------------------------------------------------
 
-def _fetch_open_meteo(lat: float, lon: float) -> Optional[Dict[str, Any]]:
+def _fetch_open_meteo_primary(lat: float, lon: float) -> Optional[Dict[str, Any]]:
     """
     Fetch current rainfall and a six-hour precipitation outlook for one coordinate.
     Returns parsed result dict or None on any failure.
@@ -157,6 +169,166 @@ def _fetch_open_meteo(lat: float, lon: float) -> Optional[Dict[str, Any]]:
     except Exception as e:
         logger.warning("Unexpected weather error for (%s, %s): %s", lat, lon, e)
         return None
+
+
+def _metno_series(lat: float, lon: float) -> List[Dict[str, Any]]:
+    """Fetch MET Norway's Locationforecast timeseries for one coordinate.
+
+    Each entry carries the precipitation amount for the interval starting at
+    ``time`` and its length in hours (hourly for ~48h, then 6-hourly).
+    """
+    resp = requests.get(
+        MET_NORWAY_URL,
+        params={"lat": round(lat, 4), "lon": round(lon, 4)},
+        headers={"User-Agent": MET_NORWAY_USER_AGENT},
+        timeout=WEATHER_API_TIMEOUT,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    timeseries = (
+        ((payload.get("properties") or {}).get("timeseries") or [])
+        if isinstance(payload, dict)
+        else []
+    )
+    entries: List[Dict[str, Any]] = []
+    for item in timeseries:
+        if not isinstance(item, dict):
+            continue
+        data = item.get("data") or {}
+        instant = (data.get("instant") or {}).get("details") or {}
+        next_1h = (data.get("next_1_hours") or {}).get("details") or {}
+        next_6h = (data.get("next_6_hours") or {}).get("details") or {}
+        amount = next_1h.get("precipitation_amount")
+        hours = 1.0
+        if amount is None:
+            amount = next_6h.get("precipitation_amount")
+            hours = 6.0
+        if amount is None:
+            continue
+        try:
+            amount_f = float(amount)
+            stamp = datetime.fromisoformat(str(item.get("time")).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(amount_f) or amount_f < 0:
+            continue
+        entries.append(
+            {
+                "time": stamp,
+                "amount": amount_f,
+                "hours": hours,
+                "temperature_c": instant.get("air_temperature"),
+                "humidity_pct": instant.get("relative_humidity"),
+                "wind_speed_ms": instant.get("wind_speed"),
+            }
+        )
+    return entries
+
+
+def _metno_current(lat: float, lon: float) -> Optional[Dict[str, Any]]:
+    """Current conditions from MET Norway in the same shape as the Open-Meteo fetch."""
+    try:
+        entries = _metno_series(lat, lon)
+    except Exception as exc:  # network / provider failure
+        logger.warning("MET Norway current fetch failed for (%s, %s): %s", lat, lon, type(exc).__name__)
+        return None
+    if not entries:
+        return None
+
+    now = datetime.now(timezone.utc)
+    future = [e for e in entries if e["time"] >= now - timedelta(hours=1)]
+    first = future[0] if future else entries[0]
+    rainfall = first["amount"] if first["hours"] == 1 else first["amount"] / first["hours"]
+
+    remaining = 6.0
+    outlook = 0.0
+    for entry in future:
+        if remaining <= 0:
+            break
+        used = min(entry["hours"], remaining)
+        outlook += entry["amount"] * (used / entry["hours"])
+        remaining -= used
+
+    wind_ms = first.get("wind_speed_ms")
+    try:
+        wind_kmh = round(float(wind_ms) * 3.6, 1) if wind_ms is not None else None
+    except (TypeError, ValueError):
+        wind_kmh = None
+
+    return {
+        "rainfall_mm": round(rainfall, 1),
+        "temperature_c": first.get("temperature_c"),
+        "humidity_pct": first.get("humidity_pct"),
+        "wind_speed_kmh": wind_kmh,
+        "weather_code": None,
+        "source": "live_met_norway",
+        "timestamp": first["time"].isoformat(),
+        "api_response_time": first["time"].isoformat(),
+        "forecast_precipitation_6h_mm": round(outlook, 1),
+        "forecast_window_start": first["time"].isoformat(),
+        "forecast_window_end": (first["time"] + timedelta(hours=6)).isoformat(),
+        "forecast_source": "MET Norway",
+    }
+
+
+def _fetch_metno_forecast(lat: float, lon: float) -> Dict[str, Any]:
+    """Hourly precipitation accumulations from MET Norway (Open-Meteo fallback)."""
+    try:
+        entries = _metno_series(lat, lon)
+    except Exception as exc:
+        return {"ok": False, "error": f"Fallback provider unreachable ({type(exc).__name__})."}
+    if not entries:
+        return {"ok": False, "error": "Fallback provider returned no forecast data."}
+
+    now = datetime.now(timezone.utc)
+    hourly: List[tuple[datetime, float]] = []
+    for entry in entries:
+        start = entry["time"]
+        if entry["hours"] == 1:
+            if start >= now - timedelta(minutes=30):
+                hourly.append((start, entry["amount"]))
+            continue
+        step = int(entry["hours"])
+        for offset in range(step):
+            bucket = start + timedelta(hours=offset)
+            if bucket >= now - timedelta(minutes=30):
+                hourly.append((bucket, entry["amount"] / step))
+    hourly.sort(key=lambda pair: pair[0])
+
+    if len(hourly) < 48:
+        return {
+            "ok": False,
+            "error": (
+                "Insufficient fallback forecast coverage "
+                f"(only {len(hourly)} future hours; 48h required)."
+            ),
+        }
+
+    def acc(hours: int) -> Optional[float]:
+        return round(sum(value for _, value in hourly[:hours]), 1) if len(hourly) >= hours else None
+
+    return {
+        "ok": True,
+        "rainfall_6h": acc(6),
+        "rainfall_12h": acc(12),
+        "rainfall_24h": acc(24),
+        "rainfall_48h": acc(48),
+        "rainfall_72h": acc(72),
+        "source": "live_met_norway_forecast",
+        "provider": "MET Norway Locationforecast",
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "coverage_start": hourly[0][0].isoformat(),
+        "coverage_end": (hourly[-1][0] + timedelta(hours=1)).isoformat(),
+        "coverage_hours": len(hourly),
+    }
+
+
+def _fetch_open_meteo(lat: float, lon: float) -> Optional[Dict[str, Any]]:
+    """Open-Meteo primary, with MET Norway as a live no-key fallback."""
+    result = _fetch_open_meteo_primary(lat, lon)
+    if result is not None:
+        return result
+    return _metno_current(lat, lon)
 
 
 # ---------------------------------------------------------------------------
@@ -320,6 +492,15 @@ def get_weather_status() -> Dict[str, Any]:
             "offline_mode": False,
         }
     except Exception as e:
+        fallback = _metno_current(17.385, 78.4867)
+        if fallback is not None:
+            return {
+                "connected": True,
+                "latency_ms": None,
+                "error": None,
+                "offline_mode": False,
+                "fallback_provider": "MET Norway",
+            }
         return {
             "connected": False,
             "latency_ms": None,
@@ -424,7 +605,7 @@ def _parse_hourly_payload(data: Dict[str, Any], fetch_utc: datetime) -> Dict[str
     }
 
 
-def _fetch_forecast_hourly(lat: float, lon: float) -> Dict[str, Any]:
+def _fetch_forecast_hourly_primary(lat: float, lon: float) -> Dict[str, Any]:
     """Fetch next ~96h of hourly precipitation from Open-Meteo and compute:
     - Freshness metadata from when FloodIQ fetched the payload (fetched_at)
     - Future coverage separately from hourly.time timestamps relative to fetch time.
@@ -447,9 +628,17 @@ def _fetch_forecast_hourly(lat: float, lon: float) -> Dict[str, Any]:
             timeout=WEATHER_API_TIMEOUT,
         )
         if resp.status_code in (401, 403):
-            return {"ok": False, "error": f"Invalid or unauthorized weather API key (HTTP {resp.status_code})."}
+            return {
+                "ok": False,
+                "http_status": resp.status_code,
+                "error": f"Invalid or unauthorized weather API key (HTTP {resp.status_code}).",
+            }
         if resp.status_code == 429:
-            return {"ok": False, "error": "Forecast provider rate-limited requests (HTTP 429). Please retry shortly."}
+            return {
+                "ok": False,
+                "http_status": 429,
+                "error": "Forecast provider rate-limited requests (HTTP 429). Please retry shortly.",
+            }
         resp.raise_for_status()
 
         fetch_utc = datetime.now(timezone.utc)
@@ -461,10 +650,31 @@ def _fetch_forecast_hourly(lat: float, lon: float) -> Dict[str, Any]:
     except requests.exceptions.HTTPError as e:
         code = e.response.status_code if e.response is not None else "HTTP"
         logger.warning("Open-Meteo forecast HTTP error (%s) for (%s, %s)", code, lat, lon)
-        return {"ok": False, "error": f"Forecast provider unreachable (HTTP {code})."}
+        return {
+            "ok": False,
+            "http_status": code if isinstance(code, int) else None,
+            "error": f"Forecast provider unreachable (HTTP {code}).",
+        }
     except Exception as e:  # pragma: no cover - network dependent
         logger.warning("Open-Meteo forecast error for (%s, %s): %s", lat, lon, type(e).__name__)
         return {"ok": False, "error": f"Forecast provider unreachable ({type(e).__name__})."}
+
+
+def _fetch_forecast_hourly(lat: float, lon: float) -> Dict[str, Any]:
+    """Open-Meteo hourly forecast with a live MET Norway fallback.
+
+    An invalid API key (401/403) is a configuration error and is surfaced as-is;
+    every other provider failure (notably HTTP 429 on shared cloud IPs) falls back
+    to MET Norway so the dashboard keeps a real live forecast.
+    """
+    result = _fetch_forecast_hourly_primary(lat, lon)
+    if result.get("ok") or result.get("http_status") in (401, 403):
+        return result
+    fallback = _fetch_metno_forecast(lat, lon)
+    if fallback.get("ok"):
+        fallback["fallback_reason"] = result.get("error")
+        return fallback
+    return result
 
 
 def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -519,22 +729,24 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
             if cached_key == cache_key and (now_mono - cached_at) < _FORECAST_CACHE_TTL_SEC:
                 return dict(cached_val)
 
-        if len(zones) > 1 and now_mono < _rate_limit_until:
-            return _stale_fallback(
+        out: Dict[str, Any] = {}
+        errors: List[str] = []
+        auth_failure = False
+        skip_primary = len(zones) > 1 and now_mono < _rate_limit_until
+        if skip_primary:
+            errors.append(
                 "Forecast provider rate-limited requests (HTTP 429). Cooling down before retry."
             )
 
-        out: Dict[str, Any] = {}
-        errors: List[str] = []
-
-        if len(zones) == 1:
+        if len(zones) == 1 and not skip_primary:
             z = zones[0]
             res = _fetch_forecast_hourly(z["latitude"], z["longitude"])
             if res and res.get("ok"):
                 out[z["zone_id"]] = res
             elif res and res.get("error"):
                 errors.append(res["error"])
-        else:
+                auth_failure = res.get("http_status") in (401, 403)
+        elif not skip_primary:
             # Single batched Open-Meteo request with bounded retry + jitter for transient errors.
             params: Dict[str, Any] = {
                 "latitude": ",".join(str(round(z["latitude"], 4)) for z in zones),
@@ -555,6 +767,7 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
                         timeout=WEATHER_API_TIMEOUT,
                     )
                     if resp.status_code in (401, 403):
+                        auth_failure = True
                         errors.append(f"Invalid or unauthorized weather API key (HTTP {resp.status_code}).")
                         break
                     if resp.status_code == 429:
@@ -601,13 +814,41 @@ def get_forecast_for_zones(zones: List[Dict[str, Any]]) -> Dict[str, Any]:
                     errors.append(f"Forecast provider unreachable ({type(e).__name__}).")
                     break
 
+        # Fill any zone the primary provider could not serve from MET Norway.
+        missing = [z for z in zones if z["zone_id"] not in out]
+        if missing and not auth_failure:
+            max_workers = min(5, len(missing))
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futures = {
+                    pool.submit(_fetch_metno_forecast, z["latitude"], z["longitude"]): z
+                    for z in missing
+                }
+                for future in as_completed(futures):
+                    z = futures[future]
+                    try:
+                        fallback = future.result()
+                    except Exception as exc:  # pragma: no cover - network dependent
+                        errors.append(f"Fallback provider unreachable ({type(exc).__name__}).")
+                        continue
+                    if fallback.get("ok"):
+                        fallback["fallback_reason"] = errors[0] if errors else None
+                        out[z["zone_id"]] = fallback
+                    elif fallback.get("error"):
+                        errors.append(fallback["error"])
+
         if not out:
             reason = errors[0] if errors else "Forecast provider unreachable."
             return _stale_fallback(reason)
 
         fetched_at = datetime.now(timezone.utc).isoformat()
         _last_forecast_success_at = fetched_at
-        source_label = "Open-Meteo Forecast API (API key)" if WEATHER_API_KEY else "Open-Meteo Forecast API (no key required)"
+        providers = {row.get("source") for row in out.values()}
+        if providers == {"live_met_norway_forecast"}:
+            source_label = "MET Norway Locationforecast (live fallback — Open-Meteo rate-limited)"
+        elif "live_met_norway_forecast" in providers:
+            source_label = "Open-Meteo Forecast API + MET Norway (live)"
+        else:
+            source_label = "Open-Meteo Forecast API (API key)" if WEATHER_API_KEY else "Open-Meteo Forecast API (no key required)"
         result = {
             "available": True,
             "cached": False,

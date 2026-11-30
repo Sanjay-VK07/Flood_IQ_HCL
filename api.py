@@ -319,7 +319,7 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
         r6 = zf.get("rainfall_6h")
         forecast_rainfall_map[zid] = {
             "rainfall_mm": float(r24) if r24 is not None else 0.0,
-            "source": "live_open_meteo_forecast",
+            "source": zf.get("source") or "live_open_meteo_forecast",
             "forecast_precipitation_6h_mm": r6,
             "forecast_window_start": zf.get("coverage_start"),
             "forecast_window_end": zf.get("coverage_end"),
