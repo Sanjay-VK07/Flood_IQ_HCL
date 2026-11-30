@@ -24,7 +24,7 @@ export function BasemapTileLayers({ mode }: { mode: BasemapMode }) {
   return (
     <>
       <TileLayer url={ESRI_IMAGERY} attribution={ATTRIBUTION} maxZoom={18} />
-      {mode === "terrain" && <TileLayer url={ESRI_HILLSHADE} opacity={0.55} maxZoom={18} />}
+      {mode === "terrain" && <TileLayer url={ESRI_HILLSHADE} opacity={0.45} maxZoom={18} />}
     </>
   );
 }

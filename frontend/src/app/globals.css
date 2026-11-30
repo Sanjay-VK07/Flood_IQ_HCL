@@ -77,9 +77,12 @@ body {
   font-size: 10px !important;
 }
 
-/* Photographic basemaps keep their own colours in dark mode (never inverted). */
-:root[data-theme="dark"] .fiq-dark-map.fiq-map-imagery .leaflet-tile-pane {
-  filter: saturate(92%) brightness(84%);
+/* Photographic basemaps keep their own colours in dark mode (never inverted).
+   The dimming is applied per tile image rather than to the tile pane: a filter
+   on the pane creates a compositing layer that renders blank when two tile
+   layers (imagery + hillshade relief) overlap. */
+:root[data-theme="dark"] .fiq-dark-map.fiq-map-imagery .leaflet-tile {
+  filter: saturate(92%) brightness(80%);
 }
 
 :root[data-theme="dark"] .fiq-dark-map .leaflet-control-attribution a {
