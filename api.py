@@ -9,6 +9,7 @@ vulnerability-first response recommendation) over a typed REST API.
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
 import time
 import uuid
 from collections import defaultdict
@@ -75,6 +76,8 @@ from database import (
     sync_zone_preparedness,
     toggle_preparedness_action,
     update_incident_workflow,
+    record_prediction,
+    get_prediction_history,
 )
 from response_engine import (
     allocate_teams,
@@ -145,6 +148,20 @@ class LoginRequest(BaseModel):
 class SimulateRiskRequest(BaseModel):
     rainfall_mm: float = Field(default=20.0, ge=0.0, le=300.0)
     use_simulation: bool = False
+
+
+class PredictionSimulateRequest(BaseModel):
+    zone_id: Optional[str] = None
+    rainfall_24h: float = Field(default=20.0, ge=0.0, le=1000.0)
+    rainfall_1h: Optional[float] = Field(default=None, ge=0.0, le=500.0)
+    rainfall_3h: Optional[float] = Field(default=None, ge=0.0, le=500.0)
+    rainfall_6h: Optional[float] = Field(default=None, ge=0.0, le=500.0)
+    rainfall_72h: Optional[float] = Field(default=None, ge=0.0, le=2000.0)
+    soil_moisture: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    elevation_m: Optional[float] = Field(default=None, ge=0.0, le=9000.0)
+    model_name: Optional[str] = "selected"
+    forecast_horizon: Optional[str] = "nowcast"
+    projected_rainfall_mm: Optional[float] = Field(default=None, ge=0.0, le=500.0)
 
 
 class CreateIncidentRequest(BaseModel):
@@ -219,7 +236,19 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
             z["flood_likelihood"] = predict_flood_likelihood(
                 rainfall_24h=z.get("rainfall_mm", 0.0),
                 elevation_m=z.get("elevation_m"),
+                forecast_horizon="scenario",
             )
+            if z.get("zone_id"):
+                record_prediction(
+                    zone_id=z["zone_id"],
+                    model_name=z["flood_likelihood"].get("model_name", "Ensemble"),
+                    forecast_horizon="scenario",
+                    flood_probability=z["flood_likelihood"].get("flood_probability") or 0.0,
+                    risk_category=z["flood_likelihood"].get("risk_category") or "Low",
+                    rainfall_24h=z.get("rainfall_mm", 0.0),
+                    elevation_m=z.get("elevation_m"),
+                    contributing_factors=z["flood_likelihood"].get("contributing_factors", []),
+                )
         summary = get_risk_summary(evaluated)
         return {
             "mode": "demo_what_if",
@@ -234,7 +263,7 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
             "use_simulation": True,
             "rainfall_mm": sim_val,
             "model_mode": "explainable_heuristic_demo_what_if",
-            "ml_signal": "parallel_logistic_regression_flood_likelihood",
+            "ml_signal": "parallel_calibrated_ensemble_flood_prediction",
             "dataset_available": bool(ds_status.get("available")),
             "zones": evaluated,
             "summary": summary,
@@ -256,7 +285,7 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
             "use_simulation": False,
             "rainfall_mm": None,
             "model_mode": "live_open_meteo_forecast_unavailable",
-            "ml_signal": "parallel_logistic_regression_flood_likelihood",
+            "ml_signal": "parallel_calibrated_ensemble_flood_prediction",
             "dataset_available": bool(ds_status.get("available")),
             "zones": [],
             "summary": {"Low": 0, "Moderate": 0, "High": 0, "Critical": 0, "total_zones": len(zones)},
@@ -286,7 +315,21 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
         z["flood_likelihood"] = predict_flood_likelihood(
             rainfall_24h=z.get("rainfall_mm", 0.0),
             elevation_m=z.get("elevation_m"),
+            rainfall_6h=forecast_rainfall_map.get(z["zone_id"], {}).get("forecast_precipitation_6h_mm"),
+            forecast_horizon="6h",
         )
+        if z.get("zone_id"):
+            record_prediction(
+                zone_id=z["zone_id"],
+                model_name=z["flood_likelihood"].get("model_name", "Ensemble"),
+                forecast_horizon="6h",
+                flood_probability=z["flood_likelihood"].get("flood_probability") or 0.0,
+                risk_category=z["flood_likelihood"].get("risk_category") or "Low",
+                rainfall_24h=z.get("rainfall_mm", 0.0),
+                rainfall_6h=forecast_rainfall_map.get(z["zone_id"], {}).get("forecast_precipitation_6h_mm"),
+                elevation_m=z.get("elevation_m"),
+                contributing_factors=z["flood_likelihood"].get("contributing_factors", []),
+            )
 
     sync_zone_preparedness(
         [
@@ -317,7 +360,7 @@ def _evaluate_risk_context(rainfall_mm: Optional[float], use_simulation: bool) -
         "use_simulation": False,
         "rainfall_mm": avg_rain,
         "model_mode": "explainable_heuristic_with_live_forecast",
-        "ml_signal": "parallel_logistic_regression_flood_likelihood",
+        "ml_signal": "parallel_calibrated_ensemble_flood_prediction",
         "dataset_available": bool(ds_status.get("available")),
         "zones": evaluated,
         "summary": summary,
@@ -1368,6 +1411,119 @@ def api_deactivate_advisory(
     if not deactivate_advisory(advisory_id):
         raise HTTPException(status_code=404, detail=f"Advisory '{advisory_id}' not found")
     return {"status": "deactivated", "advisory_id": advisory_id}
+
+
+
+@app.get("/api/prediction/models")
+def api_get_prediction_models() -> dict[str, Any]:
+    """Return comprehensive comparative metrics and evaluation across XGBoost, Random Forest, Logistic Regression, and Ensemble."""
+    return get_model_status()
+
+
+@app.get("/api/prediction/zones")
+def api_get_zone_predictions(
+    model_name: str = Query(default="selected"),
+    forecast_horizon: str = Query(default="nowcast"),
+) -> dict[str, Any]:
+    """Return calibrated zone-level flood predictions, probabilities, risk categories, and SHAP factors."""
+    from ml_engine import DEFAULT_HYDERABAD_ELEVATION_M
+    zones = get_zones()
+    ds_status = get_dataset_status()
+    elev_by_zone: dict[str, Any] = {}
+    if ds_status.get("available"):
+        for src in ds_status.get("sources", []):
+            if "elevations_by_zone" in src:
+                elev_by_zone = src["elevations_by_zone"]
+                break
+
+    rainfall_map = get_rainfall_for_zones(zones)
+    results = []
+    for z in zones:
+        zid = z["zone_id"]
+        w = rainfall_map.get(zid, {})
+        r24 = float(w.get("rainfall_mm", 5.0))
+        elev = elev_by_zone.get(zid, DEFAULT_HYDERABAD_ELEVATION_M)
+        sm = w.get("soil_moisture_0_to_7cm")
+        pred = predict_flood_likelihood(
+            rainfall_24h=r24,
+            elevation_m=elev,
+            soil_moisture=sm,
+            model_name=model_name,
+            forecast_horizon=forecast_horizon,
+        )
+        record_prediction(
+            zone_id=zid,
+            model_name=pred.get("model_name", "Ensemble"),
+            forecast_horizon=forecast_horizon,
+            flood_probability=pred.get("flood_probability") or 0.0,
+            risk_category=pred.get("risk_category") or "Low",
+            rainfall_24h=r24,
+            elevation_m=elev,
+            soil_moisture=sm,
+            contributing_factors=pred.get("contributing_factors", []),
+        )
+        results.append({
+            "zone_id": zid,
+            "zone_name": z["zone_name"],
+            "latitude": z["latitude"],
+            "longitude": z["longitude"],
+            "rainfall_24h_mm": r24,
+            "elevation_m": elev,
+            "prediction": pred,
+        })
+    return {
+        "model_used": model_name,
+        "forecast_horizon": forecast_horizon,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "zones": results,
+    }
+
+
+@app.post("/api/prediction/simulate")
+def api_simulate_prediction(payload: PredictionSimulateRequest) -> dict[str, Any]:
+    """Run an interactive prediction scenario using environmental features, SHAP factors, and chosen model."""
+    pred = predict_flood_likelihood(
+        rainfall_24h=payload.rainfall_24h,
+        elevation_m=payload.elevation_m,
+        rainfall_1h=payload.rainfall_1h,
+        rainfall_3h=payload.rainfall_3h,
+        rainfall_6h=payload.rainfall_6h,
+        rainfall_72h=payload.rainfall_72h,
+        soil_moisture=payload.soil_moisture,
+        model_name=payload.model_name or "selected",
+        forecast_horizon=payload.forecast_horizon or "nowcast",
+        projected_rainfall_mm=payload.projected_rainfall_mm,
+    )
+    if payload.zone_id:
+        record_prediction(
+            zone_id=payload.zone_id,
+            model_name=pred.get("model_name", "Scenario"),
+            forecast_horizon=payload.forecast_horizon or "nowcast",
+            flood_probability=pred.get("flood_probability") or 0.0,
+            risk_category=pred.get("risk_category") or "Low",
+            rainfall_1h=payload.rainfall_1h,
+            rainfall_3h=payload.rainfall_3h,
+            rainfall_6h=payload.rainfall_6h,
+            rainfall_24h=payload.rainfall_24h,
+            rainfall_72h=payload.rainfall_72h,
+            soil_moisture=payload.soil_moisture,
+            elevation_m=payload.elevation_m,
+            contributing_factors=pred.get("contributing_factors", []),
+        )
+    return {
+        "status": "ok",
+        "inputs": payload.model_dump(),
+        "prediction": pred,
+    }
+
+
+@app.get("/api/prediction/history")
+def api_get_prediction_history(
+    zone_id: Optional[str] = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[dict[str, Any]]:
+    """Query persisted prediction history for auditing and verification."""
+    return get_prediction_history(zone_id=zone_id, limit=limit)
 
 
 @app.get("/api/system/status")

@@ -223,10 +223,44 @@ export default function FloodRiskPage() {
                 ))}
               </div>
 
+              {/* ML Flood Likelihood & SHAP Factors */}
+              {focusZone.flood_likelihood?.available && (
+                <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                      ML Prediction ({focusZone.flood_likelihood.model_name || "XGBoost + RF Ensemble"})
+                    </span>
+                    <span className="text-[10px] text-[var(--text-muted)]">
+                      Horizon: {focusZone.flood_likelihood.forecast_horizon || "Nowcast"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={toneFromBand(focusZone.flood_likelihood.risk_category || focusZone.flood_likelihood.band || "Low")}>
+                      {focusZone.flood_likelihood.risk_category || focusZone.flood_likelihood.band} Risk
+                    </Badge>
+                    <span className="text-[13px] font-bold text-[var(--text-primary)]">
+                      {focusZone.flood_likelihood.flood_probability != null
+                        ? `${(focusZone.flood_likelihood.flood_probability * 100).toFixed(1)}% probability`
+                        : `${focusZone.flood_likelihood.likelihood_index}% probability`}
+                    </span>
+                  </div>
+                  {focusZone.flood_likelihood.contributing_factors && focusZone.flood_likelihood.contributing_factors.length > 0 && (
+                    <div className="text-[11px] text-[var(--text-secondary)] space-y-0.5 pt-1">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                        Key Environmental Factors (SHAP Impact)
+                      </div>
+                      {focusZone.flood_likelihood.contributing_factors.map((f, i) => (
+                        <div key={i} className="text-[11px] text-[#A6C4D9]">&bull; {f}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {focusZone.reasons.length > 0 && (
                 <div className="pt-2 border-t border-[var(--border-hairline)] text-[11.5px] text-[var(--text-secondary)] space-y-0.5">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Explainable Drivers
+                    Heuristic Vulnerability Drivers
                   </div>
                   {focusZone.reasons.map((r, i) => (
                     <div key={i}>&bull; {r}</div>
@@ -384,10 +418,9 @@ export default function FloodRiskPage() {
           <span className="text-[11px] text-[var(--text-muted)]">Sorted highest illustrative risk first</span>
         </div>
         <div className="mb-2 p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] leading-snug">
-          <b className="text-[var(--text-primary)]">Two different measures — don&apos;t expect the numbers to match:</b>{" "}
-          <b className="text-[var(--text-primary)]">Risk Score (/100)</b> is a vulnerability <i>index</i> — how exposed a zone is overall (rainfall + drainage + terrain); it tells you <i>which zones are worst</i>.{" "}
-          <b className="text-[var(--text-primary)]">Flood-Day Likelihood (%)</b> is a <i>probability</i> from a logistic-regression model trained on 2010–2025 floods — <i>how likely it floods today</i> given this rainfall.
-          They&apos;re on different scales; agreement means both land in the same band (e.g. both High). Neither is a validated operational forecast.
+          <b className="text-[var(--text-primary)]">Two complementary risk measures:</b>{" "}
+          <b className="text-[var(--text-primary)]">Heuristic Risk Score (/100)</b> is an operational vulnerability <i>index</i> (rainfall + drainage + terrain elevation).{" "}
+          <b className="text-[var(--text-primary)]">ML Flood Probability (%)</b> is an empirical estimate from the calibrated XGBoost + Random Forest soft-voting ensemble (with real-time SHAP feature attribution). High ML probabilities act as an early-warning signal; authority approval remains mandatory before any emergency dispatch.
         </div>
         <p className="text-[11px] text-[var(--text-secondary)] mb-2">
           The next 6-hour Open-Meteo precipitation outlook is shown separately; it does not change the illustrative heuristic risk score or represent a flood probability.
@@ -403,7 +436,7 @@ export default function FloodRiskPage() {
               <th className="py-2 pr-3">Low-Lying</th>
               <th className="py-2 pr-3">Risk Score</th>
               <th className="py-2 pr-3">Band</th>
-              <th className="py-2 pr-3" title="Model-estimated probability that a flood event occurs today given this rainfall (logistic regression trained on 2010–2025 floods). A probability (%), not a risk index.">Flood-Day Likelihood</th>
+              <th className="py-2 pr-3" title="Calibrated soft-voting ensemble (XGBoost + Random Forest) flood probability and risk category with real-time SHAP factor attribution.">ML Flood Likelihood</th>
               <th className="py-2">Key Drivers</th>
             </tr>
           </thead>
@@ -453,10 +486,21 @@ export default function FloodRiskPage() {
                   </td>
                   <td className="py-2 pr-3" title={z.flood_likelihood?.note || "ML model unavailable"}>
                     {z.flood_likelihood?.available && z.flood_likelihood.likelihood_index != null ? (
-                      <span className="font-semibold text-[var(--text-primary)]">
-                        {z.flood_likelihood.band}
-                        <span className="text-[10px] text-[var(--text-muted)]"> · ~{z.flood_likelihood.likelihood_index.toFixed(0)}% chance today</span>
-                      </span>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <Badge tone={toneFromBand(z.flood_likelihood.risk_category || z.flood_likelihood.band || "Low")}>
+                            {z.flood_likelihood.risk_category || z.flood_likelihood.band}
+                          </Badge>
+                          <span className="font-bold text-[var(--text-primary)]">
+                            {z.flood_likelihood.flood_probability != null
+                              ? `${(z.flood_likelihood.flood_probability * 100).toFixed(1)}%`
+                              : `${z.flood_likelihood.likelihood_index.toFixed(0)}%`}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-[var(--text-muted)] mt-0.5">
+                          {z.flood_likelihood.model_name || "Ensemble (RF+XGB)"} &middot; {z.flood_likelihood.forecast_horizon || "nowcast"}
+                        </div>
+                      </div>
                     ) : (
                       <span className="text-[var(--text-muted)]">—</span>
                     )}

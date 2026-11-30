@@ -26,6 +26,8 @@ import type {
   TeamIncidentsResponse,
   TeamRecommendation,
   ZoneRaw,
+  FloodModelStatus,
+  PredictionHistoryRecord,
 } from "./types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -329,4 +331,33 @@ export const api = {
 
   getVoiceIntake: (limit = 25) =>
     request<{ count: number; reports: VoiceIntakeReport[] }>(`/api/voice/intake?limit=${limit}`),
+
+  getPredictionModels: () => request<FloodModelStatus>("/api/prediction/models"),
+
+  getZonePredictions: (horizon = "nowcast", modelName = "selected") =>
+    request<Record<string, unknown>>(
+      `/api/prediction/zones?horizon=${encodeURIComponent(horizon)}&model_name=${encodeURIComponent(modelName)}`
+    ),
+
+  simulatePrediction: (payload: {
+    zone_id?: string;
+    rainfall_24h: number;
+    rainfall_6h?: number;
+    rainfall_3h?: number;
+    rainfall_1h?: number;
+    rainfall_72h?: number;
+    soil_moisture?: number;
+    elevation_m?: number;
+    model_name?: string;
+    forecast_horizon?: string;
+  }) =>
+    request<Record<string, unknown>>("/api/prediction/simulate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getPredictionHistory: (zoneId?: string, limit = 20) =>
+    request<PredictionHistoryRecord[]>(
+      `/api/prediction/history?${zoneId ? `zone_id=${encodeURIComponent(zoneId)}&` : ""}limit=${limit}`
+    ),
 };

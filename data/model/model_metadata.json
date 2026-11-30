@@ -1,91 +1,123 @@
 {
-  "model_type": "random_forest (Platt-calibrated, class_weight=balanced)",
-  "task": "Binary flood-event likelihood estimate (supporting signal alongside rule-based index)",
-  "trained_at": "2026-11-30T11:45:23.339867+00:00",
+  "model_type": "ensemble_rf_xgb (Calibrated Random Forest + Calibrated XGBoost Soft Voting)",
+  "task": "Zone-level flood event probability estimation (0.0\u20131.0) and risk categorization (Low, Moderate, High, Critical)",
+  "trained_at": "2026-11-30T16:58:32.180652+00:00",
   "feature_columns": [
     "rainfall_1h",
     "rainfall_3h",
     "rainfall_6h",
     "rainfall_24h",
     "rainfall_72h",
+    "soil_moisture",
     "elevation_m"
   ],
   "inference_mapping": {
-    "rainfall_1h": "1h rainfall (mm)",
-    "rainfall_3h": "3h rainfall (mm)",
-    "rainfall_6h": "6h rainfall (mm)",
-    "rainfall_24h": "24h rainfall (mm)",
-    "rainfall_72h": "72h rainfall (mm)",
-    "elevation_m": "Per-zone SRTM elevation (metres)"
+    "rainfall_1h": "1-hour rainfall accumulation / intensity (mm)",
+    "rainfall_3h": "3-hour rainfall accumulation (mm)",
+    "rainfall_6h": "6-hour rainfall accumulation (mm)",
+    "rainfall_24h": "24-hour rainfall accumulation (mm)",
+    "rainfall_72h": "72-hour antecedent rainfall (mm)",
+    "soil_moisture": "Volumetric soil moisture 0\u20137cm (m\u00b3/m\u00b3)",
+    "elevation_m": "Zone terrain elevation from SRTM 90m (metres)"
   },
   "training_rows_used": 20557,
   "class_counts": {
-    "flood": 576,
-    "no_flood": 19981
+    "flood": 485,
+    "no_flood": 12995,
+    "class_imbalance_ratio": "1:26.8"
   },
-  "base_rate_positive": 0.02802,
-  "excluded": "label == 'uncertain' rows are excluded from supervised training",
   "metrics": {
-    "roc_auc": 0.945,
-    "pr_auc": 0.8055,
-    "brier_score": 0.0063,
+    "accuracy": 0.9962,
     "precision_at_0.5": 1.0,
-    "recall_at_0.5": 0.6154,
-    "f1_at_0.5": 0.7619,
-    "recall_at_precision_80": 0.7802,
+    "recall_at_0.5": 0.7033,
+    "f1_at_0.5": 0.8258,
+    "roc_auc": 0.9783,
+    "pr_auc": 0.8081,
+    "brier_score": 0.0057,
     "false_alarm_rate": 0.0,
+    "recall_at_precision_80": 0.7473,
     "confusion_matrix": {
-      "true_positive": 56,
+      "true_positive": 64,
       "false_positive": 0,
       "true_negative": 6986,
-      "false_negative": 35
+      "false_negative": 27
     },
     "evaluation": "chronological_holdout_event_grouped",
     "split_cutoff_date": "2020-01-01",
     "train_date_range": "1985-06-27 to 2019-12-31",
     "test_date_range": "2020-01-01 to 2025-10-31",
-    "train_rows": 13480,
-    "train_positives": 485,
     "test_rows": 7077,
     "test_positives": 91,
     "event_overlap_count": 0
   },
-  "feature_importance": [
+  "models_evaluated": [
+    "logistic_regression",
+    "random_forest",
+    "xgboost",
+    "ensemble_rf_xgb"
+  ],
+  "shap_feature_importance": [
     {
-      "feature": "log1p(rainfall_1h)",
-      "standardized_coefficient": -0.2159,
-      "direction": "decreases likelihood"
+      "feature": "soil_moisture",
+      "mean_abs_shap": 3.3159,
+      "rank": 1,
+      "domain_description": "Surface volumetric soil moisture (ground saturation)"
     },
     {
-      "feature": "log1p(rainfall_3h)",
-      "standardized_coefficient": 0.063,
-      "direction": "increases likelihood"
+      "feature": "rainfall_24h",
+      "mean_abs_shap": 0.8946,
+      "rank": 2,
+      "domain_description": "24h cumulative rainfall (primary inundation volume)"
     },
     {
-      "feature": "log1p(rainfall_6h)",
-      "standardized_coefficient": 0.1744,
-      "direction": "increases likelihood"
+      "feature": "rainfall_72h",
+      "mean_abs_shap": 0.6225,
+      "rank": 3,
+      "domain_description": "72h antecedent rainfall (catchment saturation)"
     },
     {
-      "feature": "log1p(rainfall_24h)",
-      "standardized_coefficient": 0.7878,
-      "direction": "increases likelihood"
-    },
-    {
-      "feature": "log1p(rainfall_72h)",
-      "standardized_coefficient": 0.6895,
-      "direction": "increases likelihood"
+      "feature": "rainfall_6h",
+      "mean_abs_shap": 0.0842,
+      "rank": 4,
+      "domain_description": "6h rainfall accumulation (flash flood trigger)"
     },
     {
       "feature": "elevation_m",
-      "standardized_coefficient": 0.0162,
-      "direction": "increases likelihood"
+      "mean_abs_shap": 0.0676,
+      "rank": 5,
+      "domain_description": "SRTM zone terrain elevation (pooling tendency)"
+    },
+    {
+      "feature": "rainfall_1h",
+      "mean_abs_shap": 0.0567,
+      "rank": 6,
+      "domain_description": "1h peak rainfall rate"
+    },
+    {
+      "feature": "rainfall_3h",
+      "mean_abs_shap": 0.0295,
+      "rank": 7,
+      "domain_description": "3h rainfall burst intensity"
+    }
+  ],
+  "missing_environmental_features_plan": [
+    {
+      "feature": "river_water_level & river_level_changes",
+      "status": "Unavailable in historical dataset",
+      "integration_plan": "Integrate telemetry streamflow and water-level gauges from Central Water Commission (CWC) and India-WRIS (e.g. Musi River gauging station at Hyderabad) via state hydrology API once live credentials are provisioned.",
+      "current_handling": "Heuristic drainage vulnerability and terrain elevation serve as proxies; no synthetic river observations are generated."
+    },
+    {
+      "feature": "terrain_slope",
+      "status": "Unavailable in current CSV",
+      "integration_plan": "Compute continuous slope gradient raster from Copernicus DEM 30m / FABDEM for Hyderabad municipal boundaries.",
+      "current_handling": "SRTM 90m elevation and zone low-lying vulnerability scores proxy water pooling; no synthetic slope values are generated."
     }
   ],
   "honesty_notes": [
-    "Supporting likelihood estimate only \u2014 not a flood depth or inundation-time prediction.",
-    "Shown alongside \u2014 not instead of \u2014 the explainable risk heuristic R = 0.40P + 0.30D + 0.30L.",
-    "Negative controls (label 0) are restricted to days with < 2.0 mm rainfall while >= 2.0 mm unrecorded days are excluded as 'uncertain'.",
-    "See data/model/metrics.json and MODEL_CARD.md for baseline comparisons and limitations."
+    "Data-driven probability estimate from historical meteorological and terrain archive \u2014 supporting signal alongside explainable heuristic.",
+    "SHAP values describe statistical feature attribution within the model, not proof of hydraulic causation.",
+    "Negative controls (label 0) are restricted to days with < 2.0 mm rainfall while >= 2.0 mm unrecorded days are excluded as 'uncertain' to eliminate false negative noise.",
+    "AI predictions support human-supervised decision making; authority approval is strictly mandatory before any emergency dispatch."
   ]
 }

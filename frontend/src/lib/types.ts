@@ -30,7 +30,15 @@ export interface PrepAction {
 export interface FloodLikelihood {
   available: boolean;
   likelihood_index: number | null;
+  flood_probability?: number | null;
+  risk_category?: string | null;
   band: string | null;
+  model_name?: string | null;
+  model_key?: string | null;
+  forecast_horizon?: string | null;
+  contributing_factors?: string[];
+  top_drivers?: string[];
+  shap_values?: Record<string, number>;
   source: string;
   note: string;
 }
@@ -352,28 +360,76 @@ export interface RiskResponse {
   summary: Record<RiskBand, number>;
 }
 
+export interface ModelConfusionMatrix {
+  true_positive: number;
+  false_positive: number;
+  true_negative: number;
+  false_negative: number;
+}
+
+export interface ModelEvalMetrics {
+  accuracy?: number;
+  precision_at_05?: number;
+  recall_at_05?: number;
+  f1_at_05?: number;
+  roc_auc?: number;
+  pr_auc?: number;
+  pr_auc_average_precision?: number;
+  brier_score?: number;
+  false_alarm_rate?: number;
+  recall_at_precision_80?: number;
+  confusion_matrix?: ModelConfusionMatrix;
+  evaluation?: string;
+  [key: string]: unknown;
+}
+
+export interface ShapFeatureImportance {
+  feature: string;
+  mean_abs_shap: number;
+  rank: number;
+  domain_description: string;
+}
+
+export interface MissingFeaturePlan {
+  feature: string;
+  status: string;
+  integration_plan: string;
+  current_handling: string;
+}
+
 export interface FloodModelStatus {
   available: boolean;
   error?: string | null;
   model_type?: string | null;
+  selected_model?: string | null;
   task?: string;
   trained_at?: string;
   feature_columns?: string[];
   training_rows_used?: number;
-  class_counts?: { flood: number; no_flood: number };
+  class_counts?: { flood: number; no_flood: number; class_imbalance_ratio?: string };
   base_rate_positive?: number;
-  metrics?: {
-    roc_auc?: number;
-    pr_auc_average_precision?: number;
-    evaluation?: string;
-    [key: string]: number | string | Record<string, number> | undefined;
-  };
-  feature_importance?: {
-    feature: string;
-    standardized_coefficient: number;
-    direction: string;
-  }[];
+  metrics?: ModelEvalMetrics;
+  test_results_all_models?: Record<string, ModelEvalMetrics>;
+  validation_results?: Record<string, ModelEvalMetrics>;
+  baselines_test?: Record<string, ModelEvalMetrics>;
+  feature_importance?: Array<{ feature: string; [key: string]: unknown }>;
+  shap_feature_importance?: ShapFeatureImportance[];
+  missing_environmental_features_plan?: MissingFeaturePlan[];
   honesty_notes?: string[];
+}
+
+export interface PredictionHistoryRecord {
+  id: number;
+  zone_id: string;
+  timestamp: string;
+  model_name: string;
+  forecast_horizon: string;
+  flood_probability: number;
+  risk_category: string;
+  rainfall_24h: number;
+  soil_moisture?: number;
+  elevation_m?: number;
+  contributing_factors: string[];
 }
 
 export interface DatasetStatusResponse {
