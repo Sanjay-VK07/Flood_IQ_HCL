@@ -18,7 +18,7 @@ export default function SystemInfoPage() {
 
   if (error) {
     return (
-      <div className="p-4 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[13px]">
+      <div className="p-4 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[13px]">
         Failed to fetch system diagnostics: {error}
       </div>
     );
@@ -32,7 +32,7 @@ export default function SystemInfoPage() {
     <div className="space-y-4">
       <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--teal)]">
+          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--accent)]">
             Architecture & Operational Integrity
           </div>
           <h1 className="text-[19px] font-bold text-[var(--text-primary)] mt-0.5">
@@ -42,7 +42,7 @@ export default function SystemInfoPage() {
             Weather data integration, AI triage diagnostics, scoring formulas, and data source disclosures.
           </p>
         </div>
-        <Badge tone="teal">System Diagnostics</Badge>
+        <Badge tone="accent">System Diagnostics</Badge>
       </div>
 
       {/* 3 Diagnostics Cards */}
@@ -77,7 +77,7 @@ export default function SystemInfoPage() {
               Configured: <b className="text-[var(--text-primary)]">{status.ai.groq_configured ? "Yes" : "No"}</b>
               {" · "}Cache Hits: <b className="text-[var(--text-primary)]">{status.ai.cache_hits ?? 0}</b>
               {status.ai.rate_limited && (
-                <span className="text-[#F59E0B]">
+                <span className="text-[#8A5F1B] dark:text-[#C08A2E]">
                   {" · "}Cooldown: {status.ai.cooldown_remaining_seconds ?? 0}s
                 </span>
               )}
@@ -123,7 +123,7 @@ export default function SystemInfoPage() {
             </div>
           ) : (
             <div className="text-[12px] text-[var(--text-secondary)]">
-              Model artifact not found. Run <code className="text-[var(--teal)]">python train_model.py</code> to enable the parallel ML signal.
+              Model artifact not found. Run <code className="text-[var(--accent)]">python train_model.py</code> to enable the parallel ML signal.
             </div>
           )}
         </div>
@@ -147,7 +147,7 @@ export default function SystemInfoPage() {
           <h2 className="text-[14px] font-bold text-[var(--text-primary)] border-b border-[var(--border-hairline)] pb-1.5">
             Explainable Scoring & Resilience
           </h2>
-          <div className="p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[12px] text-[var(--teal)]">
+          <div className="p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[12px] text-[var(--accent)]">
             <div>Risk: {status.formulas.risk.expression}</div>
             <div className="mt-1">Priority: {status.formulas.priority.expression}</div>
           </div>
@@ -195,7 +195,7 @@ export default function SystemInfoPage() {
           <h2 className="text-[14px] font-bold text-[var(--text-primary)]">
             End-to-End Decision &amp; Triage Pipeline
           </h2>
-          <Badge tone="teal">Human-in-the-Loop</Badge>
+          <Badge tone="accent">Human-in-the-Loop</Badge>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           {[
@@ -206,7 +206,7 @@ export default function SystemInfoPage() {
             { step: "05 // DISPATCH", title: "Operator Gate", desc: "Explicit human approval + SQLite audit log" },
           ].map((stage) => (
             <div key={stage.step} className="p-3 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-1">
-              <div className="text-[10px] font-bold tracking-wider text-[var(--teal)]">{stage.step}</div>
+              <div className="text-[10px] font-bold tracking-wider text-[var(--accent)]">{stage.step}</div>
               <div className="text-[13px] font-semibold text-[var(--text-primary)]">{stage.title}</div>
               <div className="text-[11px] text-[var(--text-secondary)]">{stage.desc}</div>
             </div>

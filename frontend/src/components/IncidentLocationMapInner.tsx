@@ -44,7 +44,7 @@ function isUsableCoord(lat: unknown, lon: unknown): lat is number {
 }
 
 function makePinIcon(exact: boolean) {
-  const bg = exact ? "#FF5364" : "#E8C45A";
+  const bg = exact ? "#D9635C" : "#C3A855";
   const label = exact ? "!" : "~";
   return L.divIcon({
     className: "",
@@ -242,7 +242,7 @@ export default function IncidentLocationMapInner({
               radius={3.5}
               pathOptions={{
                 color: "#7CC4FA",
-                fillColor: "#21C7B7",
+                fillColor: "#3F6E9E",
                 fillOpacity: 0.85,
                 weight: 1,
               }}
@@ -288,8 +288,8 @@ export default function IncidentLocationMapInner({
               center={[safeFallbackLat, safeFallbackLon]}
               radius={22}
               pathOptions={{
-                color: "#E8C45A",
-                fillColor: "#E8C45A",
+                color: "#C3A855",
+                fillColor: "#C3A855",
                 fillOpacity: 0.22,
                 weight: 2,
                 dashArray: "4 4",
@@ -321,8 +321,8 @@ export default function IncidentLocationMapInner({
           }}
           className={`px-2 py-1 rounded-[4px] text-[10px] font-bold border transition-colors cursor-pointer shadow-sm ${
             usingStreetTiles
-              ? "bg-[#21C7B7] text-[#09131D] border-[#21C7B7]"
-              : "bg-[#0D1C28]/95 text-[#F0F5F8] border-[#24465F] hover:border-[#21C7B7]"
+              ? "bg-[#3F6E9E] text-[#09131D] border-[#3F6E9E]"
+              : "bg-[#0D1C28]/95 text-[#F0F5F8] border-[#24465F] hover:border-[#3F6E9E]"
           }`}
         >
           {usingStreetTiles ? "Street Map: ON" : "Use Street Map"}
@@ -332,7 +332,7 @@ export default function IncidentLocationMapInner({
       {tilesUnavailable && (
         <div
           role="status"
-          className="absolute top-2 left-2 z-[800] max-w-[68%] px-2 py-1 rounded-[4px] text-[10.5px] font-semibold bg-[#0D1C28]/95 text-[#FCD34D] border border-[#F59E0B]/50 shadow-sm pointer-events-none"
+          className="absolute top-2 left-2 z-[800] max-w-[68%] px-2 py-1 rounded-[4px] text-[10.5px] font-semibold bg-[#0D1C28]/95 text-[#D8BB6A] border border-[#C08A2E]/50 shadow-sm pointer-events-none"
         >
           Street map unavailable; showing offline map
         </div>

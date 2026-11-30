@@ -28,7 +28,7 @@ export default function StatusStepper({ status }: { status: string }) {
       {STAGES.map((s, i) => {
         const done = i < cur;
         const active = i === cur;
-        const color = done || active ? "#21C7B7" : "var(--border-active)";
+        const color = done || active ? "#3F6E9E" : "var(--border-active)";
         return (
           <React.Fragment key={s.key}>
             <div className="flex flex-col items-center shrink-0" style={{ minWidth: 0 }}>
@@ -37,7 +37,7 @@ export default function StatusStepper({ status }: { status: string }) {
                 style={{
                   width: active ? 14 : 10,
                   height: active ? 14 : 10,
-                  background: done || active ? "#21C7B7" : "transparent",
+                  background: done || active ? "#3F6E9E" : "transparent",
                   border: `2px solid ${color}`,
                   boxShadow: active ? "0 0 0 3px rgba(33,199,183,0.25)" : "none",
                 }}
@@ -52,7 +52,7 @@ export default function StatusStepper({ status }: { status: string }) {
             {i < STAGES.length - 1 && (
               <div
                 className="flex-1 h-[2px] mb-4"
-                style={{ background: i < cur ? "#21C7B7" : "var(--border-hairline)" }}
+                style={{ background: i < cur ? "#3F6E9E" : "var(--border-hairline)" }}
               />
             )}
           </React.Fragment>

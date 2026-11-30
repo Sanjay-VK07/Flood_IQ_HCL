@@ -11,14 +11,14 @@
   --bg-input: #ffffff;
   --border-hairline: #cbd5e1;
   --border-active: #94a3b8;
-  --teal: #0f766e;
-  --teal-hover: #115e59;
-  --teal-fg: #ffffff;
+  --accent: #1f4e79;
+  --accent-hover: #163a5a;
+  --accent-fg: #ffffff;
   --blue: #1d4ed8;
-  --critical: #b91c1c;
-  --high: #b45309;
-  --moderate: #a16207;
-  --low: #047857;
+  --critical: #9e2f2a;
+  --high: #9a5a1f;
+  --moderate: #7a6420;
+  --low: #33546f;
   --text-primary: #0b1c30;
   --text-secondary: #334155;
   --text-muted: #475569;
@@ -34,14 +34,14 @@
   --bg-input: #09131d;
   --border-hairline: #1e384d;
   --border-active: #2c5473;
-  --teal: #21c7b7;
-  --teal-hover: #1eb2a4;
-  --teal-fg: #09131d;
-  --blue: #55a8ff;
-  --critical: #ff6b7a;
-  --high: #ff9b48;
-  --moderate: #e8c45a;
-  --low: #37c98a;
+  --accent: #7ca6cf;
+  --accent-hover: #90b6da;
+  --accent-fg: #0b1520;
+  --blue: #8ab4d8;
+  --critical: #e58a84;
+  --high: #dda05f;
+  --moderate: #cdb46b;
+  --low: #8fb0c9;
   --text-primary: #f0f5f8;
   --text-secondary: #b2c2ce;
   --text-muted: #8aa0b0;
@@ -49,7 +49,7 @@
 }
 
 *:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -77,19 +77,25 @@ body {
   font-size: 10px !important;
 }
 
+/* Photographic basemaps keep their own colours in dark mode (never inverted). */
+:root[data-theme="dark"] .fiq-dark-map.fiq-map-imagery .leaflet-tile-pane {
+  filter: saturate(92%) brightness(84%);
+}
+
 :root[data-theme="dark"] .fiq-dark-map .leaflet-control-attribution a {
-  color: #21c7b7 !important;
+  color: var(--accent) !important;
 }
 
 .fiq-dark-map .leaflet-control-attribution {
   font-size: 10px !important;
 }
 
-/* Permanent zone name labels on the offline schematic map */
+/* Permanent zone name labels on the offline schematic map. The chip stays
+   dark in both themes, so its text is fixed light rather than theme-derived. */
 .fiq-dark-map .leaflet-tooltip.fiq-zone-label {
   background: rgba(13, 28, 40, 0.82);
   border: 1px solid var(--border-active);
-  color: var(--text-primary);
+  color: #eaf1f7;
   font-size: 10.5px;
   font-weight: 700;
   padding: 1px 6px;

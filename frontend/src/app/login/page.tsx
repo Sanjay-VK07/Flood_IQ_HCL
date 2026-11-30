@@ -139,7 +139,7 @@ export default function LoginPage() {
       {/* Minimal Enterprise Header */}
       <header className="relative z-10 w-full max-w-5xl mx-auto px-5 pt-5 pb-2 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-[8px] bg-[var(--teal)] text-[var(--teal-fg)] flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-[8px] bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
             <Waves className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -192,7 +192,7 @@ export default function LoginPage() {
                       onClick={() => handleSelectRole(role.key)}
                       className={`min-h-8 py-1 px-1.5 rounded-[6px] text-[11px] font-semibold leading-tight transition-colors cursor-pointer ${
                         active
-                          ? "bg-[var(--bg-panel)] text-[var(--teal)] border border-[var(--teal)]/60 shadow-xs"
+                          ? "bg-[var(--bg-panel)] text-[var(--accent)] border border-[var(--accent)]/60 shadow-xs"
                           : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
                       }`}
                     >
@@ -207,7 +207,7 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="px-3 py-2.5 rounded-[8px] bg-[#FEF2F2] dark:bg-[#FF5364]/12 border border-[#FCA5A5] dark:border-[#FF5364]/40 text-[12.5px] text-[#991B1B] dark:text-[#FF8E99]"
+                className="px-3 py-2.5 rounded-[8px] bg-[#FEF2F2] dark:bg-[#D9635C]/12 border border-[#DCA8A3] dark:border-[#D9635C]/40 text-[12.5px] text-[#991B1B] dark:text-[#E5A099]"
               >
                 {error}
               </div>
@@ -238,7 +238,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@floodiq.demo"
-                    className="w-full h-10 pl-9 pr-3 rounded-[8px] bg-[var(--bg-input)] border border-[var(--border-active)] focus:border-[var(--teal)] focus:outline-none text-[13.5px] text-[var(--text-primary)]"
+                    className="w-full h-10 pl-9 pr-3 rounded-[8px] bg-[var(--bg-input)] border border-[var(--border-active)] focus:border-[var(--accent)] focus:outline-none text-[13.5px] text-[var(--text-primary)]"
                   />
                 </div>
               </div>
@@ -261,7 +261,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full h-10 pl-9 pr-10 rounded-[8px] bg-[var(--bg-input)] border border-[var(--border-active)] focus:border-[var(--teal)] focus:outline-none text-[13.5px] text-[var(--text-primary)]"
+                    className="w-full h-10 pl-9 pr-10 rounded-[8px] bg-[var(--bg-input)] border border-[var(--border-active)] focus:border-[var(--accent)] focus:outline-none text-[13.5px] text-[var(--text-primary)]"
                   />
                   <button
                     type="button"
@@ -277,7 +277,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full h-10 rounded-[8px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full h-10 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
                 {submitting ? "Signing In..." : "Sign In"}
               </button>
@@ -287,11 +287,11 @@ export default function LoginPage() {
           {/* Separate Emergency Guest Action */}
           <Link
             href="/citizen"
-            className="flex items-center justify-between gap-3 px-4 py-3 rounded-[10px] bg-[var(--bg-panel)] hover:border-[#DC2626]/70 border border-[var(--border-hairline)] transition-colors group"
+            className="flex items-center justify-between gap-3 px-4 py-3 rounded-[10px] bg-[var(--bg-panel)] hover:border-[#C0504A]/70 border border-[var(--border-hairline)] transition-colors group"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-[7px] bg-[#FEF2F2] dark:bg-[#FF5364]/15 border border-[#FCA5A5] dark:border-[#FF5364]/35 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4 text-[#DC2626] dark:text-[#FF5364]" />
+              <div className="w-8 h-8 rounded-[7px] bg-[#FEF2F2] dark:bg-[#D9635C]/15 border border-[#DCA8A3] dark:border-[#D9635C]/35 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4 text-[#9E2F2A] dark:text-[#E58A84]" />
               </div>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[var(--text-primary)]">
@@ -330,7 +330,7 @@ export default function LoginPage() {
                       setPassword(acct.password);
                       void handleSignIn(acct.email, acct.password);
                     }}
-                    className="w-full px-3 py-2 rounded-[7px] bg-[var(--bg-elevated)] hover:border-[var(--teal)] border border-[var(--border-hairline)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer disabled:opacity-50"
+                    className="w-full px-3 py-2 rounded-[7px] bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-hairline)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <div className="min-w-0">
                       <div className="text-[12px] font-semibold text-[var(--text-primary)] truncate">
@@ -340,7 +340,7 @@ export default function LoginPage() {
                         {acct.email}
                       </div>
                     </div>
-                    <span className="text-[10.5px] font-semibold text-[var(--teal)] shrink-0">
+                    <span className="text-[10.5px] font-semibold text-[var(--accent)] shrink-0">
                       {acct.roleLabel}
                     </span>
                   </button>

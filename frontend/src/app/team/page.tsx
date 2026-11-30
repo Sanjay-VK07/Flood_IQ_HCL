@@ -29,11 +29,11 @@ const STATUS_BADGE: Record<string, string> = {
   "Team Assigned":
     "bg-[#F3E8FF] text-[#6B21A8] border-[#D8B4FE] dark:bg-[#A855F7]/15 dark:text-[#C084FC] dark:border-[#A855F7]/40",
   Acknowledged:
-    "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4] dark:bg-[#21C7B7]/15 dark:text-[#21C7B7] dark:border-[#21C7B7]/40",
+    "bg-[#EFF4F9] text-[#1F4E79] border-[#C6D8E6] dark:bg-[#3F6E9E]/15 dark:text-[#9CC0E0] dark:border-[#3F6E9E]/40",
   "In Progress":
     "bg-[#FFF7ED] text-[#9A3412] border-[#FDBA74] dark:bg-[#F97316]/15 dark:text-[#FB923C] dark:border-[#F97316]/40",
   Resolved:
-    "bg-[#ECFDF5] text-[#065F46] border-[#6EE7B7] dark:bg-[#37C98A]/15 dark:text-[#37C98A] dark:border-[#37C98A]/40",
+    "bg-[#EFF4F9] text-[#2C4E6B] border-[#BFD3E3] dark:bg-[#5B84A8]/15 dark:text-[#9CC0E0] dark:border-[#5B84A8]/40",
 };
 
 export default function TeamPortalPage() {
@@ -137,7 +137,7 @@ export default function TeamPortalPage() {
           </p>
           <Link
             href="/login"
-            className="inline-block px-4 py-2 rounded-[6px] bg-[var(--teal)] text-[var(--teal-fg)] text-[12px] font-bold"
+            className="inline-block px-4 py-2 rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] text-[12px] font-bold"
           >
             Go to Sign In
           </Link>
@@ -162,7 +162,7 @@ export default function TeamPortalPage() {
       <header className="sticky top-0 z-30 bg-[var(--bg-rail)]/95 backdrop-blur border-b border-[var(--border-hairline)] px-4 py-3">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-[8px] bg-[var(--teal)] text-[var(--teal-fg)] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-[8px] bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
               <Waves className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -170,7 +170,7 @@ export default function TeamPortalPage() {
                 <span className="text-[15px] font-bold text-[var(--text-primary)] truncate">
                   FloodIQ Field Responder
                 </span>
-                <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] dark:bg-[#F59E0B]/15 border border-[#FCD34D] dark:border-[#F59E0B]/40 text-[#92400E] dark:text-[#F59E0B] text-[10px] font-bold uppercase">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] dark:bg-[#C08A2E]/15 border border-[#D8BB6A] dark:border-[#C08A2E]/40 text-[#92400E] dark:text-[#C08A2E] text-[10px] font-bold uppercase">
                   Field Ops
                 </span>
               </div>
@@ -185,7 +185,7 @@ export default function TeamPortalPage() {
             <button
               type="button"
               onClick={() => void loadAssigned()}
-              className="p-2 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--teal)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="p-2 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
               aria-label="Refresh assigned queue"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
@@ -196,7 +196,7 @@ export default function TeamPortalPage() {
                 await logout();
                 router.replace("/login");
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--teal)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Sign Out</span>
@@ -209,9 +209,9 @@ export default function TeamPortalPage() {
         {/* Tactical Unit Banner (Matches Stitch field_responder.png) */}
         <div className="p-3.5 rounded-[10px] bg-[#0B1C30] text-white flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#21C7B7]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#3F6E9E]" />
             <div>
-              <div className="text-[12px] font-bold uppercase tracking-wider text-[#21C7B7]">
+              <div className="text-[12px] font-bold uppercase tracking-wider text-[#3F6E9E]">
                 {team?.team_name || user.full_name} · {team?.team_id || user.team_id}
               </div>
               <div className="text-[11px] text-white/80">
@@ -219,7 +219,7 @@ export default function TeamPortalPage() {
               </div>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-[6px] bg-white/10 border border-white/15 text-[11px] font-bold text-[#21C7B7]">
+          <span className="px-2.5 py-1 rounded-[6px] bg-white/10 border border-white/15 text-[11px] font-bold text-[#3F6E9E]">
             <Radio className="w-3.5 h-3.5 inline mr-1" />
             ASSIGNED QUEUE
           </span>
@@ -245,7 +245,7 @@ export default function TeamPortalPage() {
             <div className="text-[10.5px] font-bold uppercase text-[var(--text-muted)]">
               Active Field
             </div>
-            <div className="text-[22px] font-bold text-[var(--teal)] mt-0.5">{activeCount}</div>
+            <div className="text-[22px] font-bold text-[var(--accent)] mt-0.5">{activeCount}</div>
           </div>
           <div
             style={{ boxShadow: "var(--card-shadow)" }}
@@ -259,7 +259,7 @@ export default function TeamPortalPage() {
         </div>
 
         <div className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-[var(--teal)] shrink-0" />
+          <ShieldAlert className="w-4 h-4 text-[var(--accent)] shrink-0" />
           <span>
             Showing only incidents approved and dispatched to{" "}
             <strong className="text-[var(--text-primary)]">{team?.team_id || user.team_id}</strong>{" "}
@@ -268,7 +268,7 @@ export default function TeamPortalPage() {
         </div>
 
         {error && (
-          <div className="p-3 rounded-[8px] bg-[#FEF2F2] dark:bg-[#FF5364]/15 border border-[#FCA5A5] dark:border-[#FF5364]/45 text-[12.5px] text-[#991B1B] dark:text-[#FF8E99]">
+          <div className="p-3 rounded-[8px] bg-[#FEF2F2] dark:bg-[#D9635C]/15 border border-[#DCA8A3] dark:border-[#D9635C]/45 text-[12.5px] text-[#991B1B] dark:text-[#E5A099]">
             {error}
           </div>
         )}
@@ -306,20 +306,20 @@ export default function TeamPortalPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-2 py-0.5 rounded-[4px] bg-[#DC2626] text-white text-[10.5px] font-bold uppercase">
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#C0504A] text-white text-[10.5px] font-bold uppercase">
                           Priority {inc.priority_score}
                         </span>
                         <span className="font-mono text-[12.5px] font-bold text-[var(--text-muted)]">
                           #{inc.incident_id}
                         </span>
                         {Boolean(inc.vulnerable_flag) && (
-                          <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] dark:bg-[#F59E0B]/15 border border-[#FCD34D] dark:border-[#F59E0B]/40 text-[#92400E] dark:text-[#F59E0B] text-[10.5px] font-bold">
+                          <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] dark:bg-[#C08A2E]/15 border border-[#D8BB6A] dark:border-[#C08A2E]/40 text-[#92400E] dark:text-[#C08A2E] text-[10.5px] font-bold">
                             {inc.vulnerable_group || "Vulnerable Group"}
                           </span>
                         )}
                       </div>
                       <div className="text-[13px] font-semibold text-[var(--text-secondary)] flex flex-wrap items-center gap-1.5 mt-1.5">
-                        <MapPin className="w-4 h-4 text-[var(--teal)]" />
+                        <MapPin className="w-4 h-4 text-[var(--accent)]" />
                         <span>
                           {inc.zone_name || inc.zone_id} {inc.location_text ? `· ${inc.location_text}` : ""}
                         </span>
@@ -347,7 +347,7 @@ export default function TeamPortalPage() {
 
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)]">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--accent)]">
                         Language: {formatReportLanguageLabel(inc.report_language)}
                       </span>
                     </div>
@@ -378,7 +378,7 @@ export default function TeamPortalPage() {
                         Affected
                       </div>
                       <div className="font-bold text-[var(--text-primary)] flex items-center gap-1 mt-0.5">
-                        <Users className="w-3.5 h-3.5 text-[var(--teal)]" />
+                        <Users className="w-3.5 h-3.5 text-[var(--accent)]" />
                         {inc.people_affected}
                       </div>
                     </div>
@@ -401,8 +401,8 @@ export default function TeamPortalPage() {
                   </div>
 
                   {inc.ai_rationale && (
-                    <div className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border-l-4 border-[var(--teal)] text-[12px] text-[var(--text-secondary)]">
-                      <strong className="text-[var(--teal)] uppercase text-[10.5px] block mb-0.5">
+                    <div className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border-l-4 border-[var(--accent)] text-[12px] text-[var(--text-secondary)]">
+                      <strong className="text-[var(--accent)] uppercase text-[10.5px] block mb-0.5">
                         INCIDENT SUMMARY
                       </strong>
                       <div>{inc.ai_rationale}</div>
@@ -439,7 +439,7 @@ export default function TeamPortalPage() {
                           href={`https://www.google.com/maps/search/?api=1&query=${inc.latitude},${inc.longitude}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border border-[var(--border-active)] bg-[var(--bg-panel)] hover:bg-[var(--bg-card-hover)] text-[11.5px] font-bold text-[var(--teal)]"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border border-[var(--border-active)] bg-[var(--bg-panel)] hover:bg-[var(--bg-card-hover)] text-[11.5px] font-bold text-[var(--accent)]"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           Open in Maps
@@ -487,7 +487,7 @@ export default function TeamPortalPage() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleStatusTransition(inc.incident_id, "Acknowledged")}
-                            className="flex-1 min-w-[160px] py-3 px-4 rounded-[8px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] text-[13px] font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                            className="flex-1 min-w-[160px] py-3 px-4 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[13px] font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             <span>Acknowledge Assignment</span>
@@ -511,7 +511,7 @@ export default function TeamPortalPage() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleStatusTransition(inc.incident_id, "Resolved")}
-                            className="flex-1 min-w-[160px] py-3 px-4 rounded-[8px] bg-[#059669] hover:bg-[#047857] text-white text-[13px] font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                            className="flex-1 min-w-[160px] py-3 px-4 rounded-[8px] bg-[#3F6E9E] hover:bg-[#33546F] text-white text-[13px] font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             <span>Mark Mission Resolved</span>

@@ -1,22 +1,22 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { MapContainer, TileLayer, GeoJSON, CircleMarker, Marker, Popup, Tooltip } from "react-leaflet";
+import { MapContainer, GeoJSON, CircleMarker, Marker, Popup, Tooltip } from "react-leaflet";
 import type { GeoJsonObject } from "geojson";
 import L from "leaflet";
-import { getApiBase } from "@/lib/api";
 import type { EvaluatedZone, Incident, ResponseTeam } from "@/lib/types";
 import { bandFromScore } from "./Badge";
+import { BasemapTileLayers, BasemapSwitch, basemapClass, type BasemapMode } from "./MapBasemap";
 
 const RISK_HEX: Record<string, string> = {
-  Low: "#37C98A",
-  Moderate: "#E8C45A",
-  High: "#FF9B48",
-  Critical: "#FF5364",
+  Low: "#5B84A8",
+  Moderate: "#C3A855",
+  High: "#D08A4A",
+  Critical: "#D9635C",
 };
 
 function makeIncidentIcon(band: string) {
-  const color = RISK_HEX[band] || "#FF5364";
+  const color = RISK_HEX[band] || "#D9635C";
   return L.divIcon({
     className: "",
     html: `<div style="width:22px;height:22px;border-radius:4px;background:${color};border:2px solid #09131D;display:flex;align-items:center;justify-content:center;color:#09131D;font-weight:800;font-size:12px;box-shadow:0 0 10px ${color}80;">!</div>`,
@@ -26,7 +26,7 @@ function makeIncidentIcon(band: string) {
 }
 
 function makeTeamIcon(status: string) {
-  const bg = status === "Available" ? "#21C7B7" : "#6A8294";
+  const bg = status === "Available" ? "#3F6E9E" : "#6A8294";
   return L.divIcon({
     className: "",
     html: `<div style="width:18px;height:18px;border-radius:999px;background:${bg};border:2px solid #09131D;display:flex;align-items:center;justify-content:center;color:#09131D;font-weight:800;font-size:9px;">U</div>`,
@@ -51,26 +51,11 @@ export default function HyderabadMapInner({
   const zoneCoords = new Map(zones.map((z) => [z.zone_id, [z.latitude, z.longitude] as [number, number]]));
   const zoneCounts = new Map<string, number>();
 
-  const [radarUrl, setRadarUrl] = useState<string | null>(null);
-  const [showRadar, setShowRadar] = useState(false);
-  // Offline-first: the local schematic is always drawn; real OSM street tiles
-  // are opt-in (they require internet). This guarantees the map never renders
-  // blank during an offline demonstration.
-  const [showTiles, setShowTiles] = useState(false);
+  // Offline-first: the local schematic is the default; satellite and relief
+  // basemaps are opt-in because they need internet. The map never renders blank
+  // during an offline demonstration.
+  const [basemap, setBasemap] = useState<BasemapMode>("schematic");
   const [context, setContext] = useState<GeoJsonObject | null>(null);
-
-  useEffect(() => {
-    fetch(`${getApiBase()}/api/geo/radar`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.available && data?.tile_url_template) {
-          setRadarUrl(data.tile_url_template);
-        }
-      })
-      .catch(() => {
-        // non-fatal
-      });
-  }, []);
 
   useEffect(() => {
     // Local, offline-safe geographic context (served from /public).
@@ -94,37 +79,13 @@ export default function HyderabadMapInner({
 
   return (
     <div
-      className="fiq-dark-map relative rounded-[4px] overflow-hidden border border-[#1E384D]"
+      className={`fiq-dark-map relative rounded-[4px] overflow-hidden border border-[#1E384D] ${basemapClass(basemap)}`}
       style={{ height }}
     >
-      <div className="absolute top-2.5 right-2.5 z-[400] flex gap-1.5">
-        <button
-          type="button"
-          onClick={() => setShowTiles((prev) => !prev)}
-          className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-bold border transition-colors ${
-            showTiles
-              ? "bg-[#21C7B7] text-[#09131D] border-[#21C7B7]"
-              : "bg-[#0D1C28]/90 text-[#F0F5F8] border-[#24465F] hover:border-[#21C7B7]"
-          }`}
-          title="Street map tiles require internet. The schematic works offline."
-        >
-          {showTiles ? "Street Map: ON" : "Street Map (needs internet)"}
-        </button>
-        {radarUrl && (
-          <button
-            type="button"
-            onClick={() => setShowRadar((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-bold border transition-colors ${
-              showRadar
-                ? "bg-[#21C7B7] text-[#09131D] border-[#21C7B7]"
-                : "bg-[#0D1C28]/90 text-[#F0F5F8] border-[#24465F] hover:border-[#21C7B7]"
-            }`}
-          >
-            {showRadar ? "Radar Imagery: ON" : "Radar Imagery (RainViewer)"}
-          </button>
-        )}
+      <div className="absolute top-2.5 right-2.5 z-[400]">
+        <BasemapSwitch value={basemap} onChange={setBasemap} />
       </div>
-      {!showTiles && (
+      {basemap === "schematic" && (
         <div className="absolute bottom-2 left-2.5 z-[400] px-2 py-0.5 rounded-[4px] text-[9.5px] font-semibold bg-[#0D1C28]/85 text-[#91A5B3] border border-[#24465F]">
           Offline schematic — approximate geography
         </div>
@@ -135,29 +96,17 @@ export default function HyderabadMapInner({
         style={{ height: "100%", width: "100%", background: "#09131D" }}
         scrollWheelZoom={false}
       >
-        {showTiles && (
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-        )}
-        {context && (
+        <BasemapTileLayers mode={basemap} />
+        {basemap === "schematic" && context && (
           <GeoJSON
             key="hyd-context"
             data={context}
             style={contextStyle as never}
           />
         )}
-        {showRadar && radarUrl && (
-          <TileLayer
-            attribution='<a href="https://www.rainviewer.com" target="_blank" rel="noreferrer">Weather data by RainViewer</a>'
-            url={radarUrl}
-            opacity={0.55}
-          />
-        )}
 
         {zones.map((z) => {
-          const color = RISK_HEX[z.risk_level] || "#21C7B7";
+          const color = RISK_HEX[z.risk_level] || "#3F6E9E";
           const isHl = z.zone_id === highlightZoneId;
           return (
             <CircleMarker
@@ -171,13 +120,13 @@ export default function HyderabadMapInner({
                 fillOpacity: 0.32,
               }}
             >
-              {showTiles ? (
-                <Tooltip>
-                  {z.zone_name} — {z.risk_level} ({z.risk_score.toFixed(0)}/100)
-                </Tooltip>
-              ) : (
+              {basemap === "schematic" ? (
                 <Tooltip permanent direction="top" offset={[0, -6]} className="fiq-zone-label">
                   {z.zone_name}
+                </Tooltip>
+              ) : (
+                <Tooltip>
+                  {z.zone_name} — {z.risk_level} ({z.risk_score.toFixed(0)}/100)
                 </Tooltip>
               )}
               <Popup>

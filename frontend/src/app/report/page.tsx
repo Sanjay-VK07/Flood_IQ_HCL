@@ -94,7 +94,7 @@ export default function CitizenReportingPage() {
     <div className="space-y-4">
       <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--teal)]">
+          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--accent)]">
             Tactical Intake & AI Triage
           </div>
           <h1 className="text-[19px] font-bold text-[var(--text-primary)] mt-0.5">
@@ -104,7 +104,7 @@ export default function CitizenReportingPage() {
             Log a phoned-in or walk-in report, run AI triage to preview priority, then forward it to the Control Room for human-approved dispatch.
           </p>
         </div>
-        <Badge tone="teal">Auto-Fallback Protected</Badge>
+        <Badge tone="accent">Auto-Fallback Protected</Badge>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -119,7 +119,7 @@ export default function CitizenReportingPage() {
             <button
               type="button"
               onClick={loadPresetA}
-              className="px-3 py-1.5 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FF8E99] hover:bg-[#FF5364]/25 text-[11.5px] font-semibold text-left transition-colors"
+              className="px-3 py-1.5 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#E5A099] hover:bg-[#D9635C]/25 text-[11.5px] font-semibold text-left transition-colors"
             >
               Template A: Stranded Elderly (Critical)
             </button>
@@ -133,7 +133,7 @@ export default function CitizenReportingPage() {
           </div>
 
           {error && (
-            <div className="p-2.5 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[12px] flex items-center gap-2">
+            <div className="p-2.5 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[12px] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -148,7 +148,7 @@ export default function CitizenReportingPage() {
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--teal)]"
+                  className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -165,7 +165,7 @@ export default function CitizenReportingPage() {
                 <select
                   value={zoneId}
                   onChange={(e) => setZoneId(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--teal)]"
+                  className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                 >
                   {zones.map((z) => (
                     <option key={z.zone_id} value={z.zone_id}>
@@ -184,7 +184,7 @@ export default function CitizenReportingPage() {
                   value={locationText}
                   onChange={(e) => setLocationText(e.target.value)}
                   placeholder="e.g. Near Community Hall, Pillar 45"
-                  className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] placeholder-[#6A8294] focus:outline-none focus:border-[var(--teal)]"
+                  className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] placeholder-[#6A8294] focus:outline-none focus:border-[var(--accent)]"
                 />
               </div>
 
@@ -198,7 +198,7 @@ export default function CitizenReportingPage() {
                   max={1000}
                   value={peopleAffected}
                   onChange={(e) => setPeopleAffected(Number(e.target.value))}
-                  className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--teal)]"
+                  className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                 />
               </div>
             </div>
@@ -212,14 +212,14 @@ export default function CitizenReportingPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe water levels, stranded individuals, vulnerable residents, or immediate hazards..."
-                className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] placeholder-[#6A8294] focus:outline-none focus:border-[var(--teal)]"
+                className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] placeholder-[#6A8294] focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 rounded-[4px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] font-bold text-[12.5px] uppercase tracking-wider transition-colors disabled:opacity-50"
+              className="w-full py-2.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-bold text-[12.5px] uppercase tracking-wider transition-colors disabled:opacity-50"
             >
               {submitting ? "Running AI Triage..." : "Submit Report & Run AI Triage"}
             </button>
@@ -230,10 +230,10 @@ export default function CitizenReportingPage() {
         <div className="lg:col-span-5 p-4 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-3">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2">
             <h2 className="text-[14px] font-bold text-[var(--text-primary)]">AI Triage Assessment</h2>
-            {result && <Badge tone="teal">ID: {result.incident.incident_id}</Badge>}
+            {result && <Badge tone="accent">ID: {result.incident.incident_id}</Badge>}
           </div>
 
-          <div className="p-2.5 rounded-[4px] bg-[#FF5364]/10 border border-[#FF5364]/30 text-[11.5px] text-[#FFB3BA]">
+          <div className="p-2.5 rounded-[4px] bg-[#D9635C]/10 border border-[#D9635C]/30 text-[11.5px] text-[#9E2F2A] dark:text-[#EFC3BE]">
             <b>PROTOTYPE NOTICE:</b> Triage output is assistive and unverified. Human operator review in the Control Room is required before dispatch.
           </div>
 
@@ -274,12 +274,12 @@ export default function CitizenReportingPage() {
                       width: `${Math.min(100, Math.max(0, result.incident.priority_score))}%`,
                       backgroundColor:
                         result.incident.priority_score >= 75
-                          ? "#FF5364"
+                          ? "#D9635C"
                           : result.incident.priority_score >= 50
-                          ? "#FF9B48"
+                          ? "#D08A4A"
                           : result.incident.priority_score >= 30
-                          ? "#E8C45A"
-                          : "#37C98A",
+                          ? "#C3A855"
+                          : "#5B84A8",
                     }}
                   />
                 </div>
@@ -313,7 +313,7 @@ export default function CitizenReportingPage() {
               </div>
 
               <div className="p-3 rounded-[4px] bg-[var(--bg-rail)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)]">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--teal)] mb-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] mb-1">
                   INCIDENT SUMMARY ({zoneNameById.get(result.incident.zone_id) || result.incident.zone_id})
                 </div>
                 <div>{result.incident.ai_rationale}</div>
@@ -325,7 +325,7 @@ export default function CitizenReportingPage() {
               <div className="pt-1 space-y-1.5">
                 <Link
                   href={`/control-room?incident=${encodeURIComponent(result.incident.incident_id)}`}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-[4px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] font-bold text-[12.5px] transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-bold text-[12.5px] transition-colors"
                 >
                   Next: Review &amp; Dispatch in Control Room
                   <ArrowRight className="w-4 h-4" />

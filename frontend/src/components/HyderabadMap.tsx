@@ -6,7 +6,7 @@ import type { EvaluatedZone, Incident, ResponseTeam } from "@/lib/types";
 const HyderabadMapInner = dynamic(() => import("./HyderabadMapInner"), {
   ssr: false,
   loading: () => (
-    <div className="h-[410px] rounded-[4px] border border-[#1E384D] bg-[#0D1C28] flex items-center justify-center text-[12px] text-[#6A8294]">
+    <div className="h-[410px] rounded-[4px] border border-[#1E384D] bg-[#0D1C28] flex items-center justify-center text-[12px] text-[#A8BDCB]">
       Loading Hyderabad GIS Map...
     </div>
   ),
@@ -37,26 +37,26 @@ export function HyderabadMap({
         height={height}
       />
       <div className="mt-2 px-3 py-1.5 rounded-[4px] bg-[#122431] border border-[#1E384D] flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-[#91A5B3]">
-        <span className="text-[10px] uppercase tracking-wider text-[#6A8294]">Zone Risk:</span>
+        <span className="text-[10px] uppercase tracking-wider text-[#A8BDCB]">Zone Risk:</span>
         <span className="inline-flex items-center gap-1.5">
-          <i className="w-2 h-2 rounded-full bg-[#FF5364]" /> Critical (&ge;75)
+          <i className="w-2 h-2 rounded-full bg-[#D9635C]" /> Critical (&ge;75)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <i className="w-2 h-2 rounded-full bg-[#FF9B48]" /> High (50–74)
+          <i className="w-2 h-2 rounded-full bg-[#D08A4A]" /> High (50–74)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <i className="w-2 h-2 rounded-full bg-[#E8C45A]" /> Moderate (30–49)
+          <i className="w-2 h-2 rounded-full bg-[#C3A855]" /> Moderate (30–49)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <i className="w-2 h-2 rounded-full bg-[#37C98A]" /> Low (&lt;30)
+          <i className="w-2 h-2 rounded-full bg-[#5B84A8]" /> Low (&lt;30)
         </span>
         {showEntitiesLegend && (
           <>
             <span className="inline-flex items-center gap-1.5">
-              <i className="w-2 h-2 rounded-[2px] bg-[#FF5364]" /> Active Incident
+              <i className="w-2 h-2 rounded-[2px] bg-[#D9635C]" /> Active Incident
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <i className="w-2 h-2 rounded-full bg-[#21C7B7]" /> Response Unit
+              <i className="w-2 h-2 rounded-full bg-[#3F6E9E]" /> Response Unit
             </span>
           </>
         )}

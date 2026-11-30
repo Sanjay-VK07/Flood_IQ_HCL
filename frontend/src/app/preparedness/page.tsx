@@ -47,7 +47,7 @@ export default function PreparednessPage() {
 
   if (error) {
     return (
-      <div className="p-4 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[13px]">
+      <div className="p-4 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[13px]">
         Failed to load Preparedness data ({error}). Ensure FastAPI is running.
       </div>
     );
@@ -55,7 +55,7 @@ export default function PreparednessPage() {
 
   if (forecastUnavailableReason) {
     return (
-      <div className="p-4 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[13px]">
+      <div className="p-4 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[13px]">
         <b>Live forecast unavailable</b> — {forecastUnavailableReason}
       </div>
     );
@@ -72,7 +72,7 @@ export default function PreparednessPage() {
     <div className="space-y-4">
       <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--teal)]">
+          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--accent)]">
             Readiness & SOP Activation
           </div>
           <h1 className="text-[19px] font-bold text-[var(--text-primary)] mt-0.5">Preparedness & Readiness</h1>
@@ -80,7 +80,7 @@ export default function PreparednessPage() {
             Risk-driven operational checklists updated dynamically by each zone&rsquo;s current scenario risk band.
           </p>
         </div>
-        <Badge tone="teal">Active Input: {activeZone.rainfall_mm.toFixed(0)} mm</Badge>
+        <Badge tone="accent">Active Input: {activeZone.rainfall_mm.toFixed(0)} mm</Badge>
       </div>
 
       {/* Zone Selector + 3 KPIs */}
@@ -92,7 +92,7 @@ export default function PreparednessPage() {
           <select
             value={activeZone.zone_id}
             onChange={(e) => setSelectedZoneId(e.target.value)}
-            className="w-full px-2.5 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--teal)]"
+            className="w-full px-2.5 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
           >
             {zones.map((z) => (
               <option key={z.zone_id} value={z.zone_id}>
@@ -118,7 +118,7 @@ export default function PreparednessPage() {
             <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
               {isSim ? "Demo / What-if Rainfall" : "24h Forecast Rainfall"}
             </span>
-            <Badge tone="teal">{activeZone.rainfall_source}</Badge>
+            <Badge tone="accent">{activeZone.rainfall_source}</Badge>
           </div>
           <div className="mt-1 text-[22px] font-bold text-[var(--text-primary)]">
             {activeZone.rainfall_mm.toFixed(1)} <span className="text-[12px] text-[var(--text-muted)]">mm</span>
@@ -143,7 +143,7 @@ export default function PreparednessPage() {
             <h2 className="text-[14px] font-bold text-[var(--text-primary)]">
               Zone Emergency Action Checklist &mdash; {activeZone.zone_name}
             </h2>
-            <span className="text-[11px] text-[var(--teal)] font-semibold">
+            <span className="text-[11px] text-[var(--accent)] font-semibold">
               {activeZone.risk_level} Readiness Tier
             </span>
           </div>
@@ -155,15 +155,15 @@ export default function PreparednessPage() {
                 <div
                   key={idx}
                   className={`p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] ${
-                    urgent ? "border-l-[#FF9B48]" : "border-l-[#21C7B7]"
+                    urgent ? "border-l-[#D08A4A]" : "border-l-[#3F6E9E]"
                   } space-y-1`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[13px] font-semibold text-[var(--text-primary)] inline-flex items-center gap-2">
                       {urgent ? (
-                        <AlertCircle className="w-4 h-4 text-[#FF9B48] shrink-0" />
+                        <AlertCircle className="w-4 h-4 text-[#8A4A12] dark:text-[#D08A4A] shrink-0" />
                       ) : (
-                        <CheckSquare className="w-4 h-4 text-[var(--teal)] shrink-0" />
+                        <CheckSquare className="w-4 h-4 text-[var(--accent)] shrink-0" />
                       )}
                       <span>
                         {idx + 1}. {item.action}
@@ -175,14 +175,14 @@ export default function PreparednessPage() {
                           ? "critical"
                           : activeZone.risk_level === "High"
                           ? "high"
-                          : "teal"
+                          : "accent"
                       }
                     >
                       {urgent ? "Action Required" : "Recommended"}
                     </Badge>
                   </div>
                   <div className="text-[12px] text-[var(--text-secondary)] pl-6">
-                    <b className="text-[#D9E3F2]">Why:</b> {item.reason}
+                    <b className="text-[var(--text-primary)]">Why:</b> {item.reason}
                   </div>
                 </div>
               );
@@ -195,12 +195,12 @@ export default function PreparednessPage() {
           <div
             className={`p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-4 ${
               activeZone.risk_level === "Critical"
-                ? "border-l-[#FF5364]"
+                ? "border-l-[#D9635C]"
                 : activeZone.risk_level === "High"
-                ? "border-l-[#FF9B48]"
+                ? "border-l-[#D08A4A]"
                 : activeZone.risk_level === "Moderate"
-                ? "border-l-[#E8C45A]"
-                : "border-l-[#37C98A]"
+                ? "border-l-[#C3A855]"
+                : "border-l-[#5B84A8]"
             } space-y-2`}
           >
             <div className="flex items-center justify-between">

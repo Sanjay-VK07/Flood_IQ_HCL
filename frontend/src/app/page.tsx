@@ -33,7 +33,7 @@ export default function CommandCenterPage() {
 
   if (error) {
     return (
-      <div className="p-4 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[13px]">
+      <div className="p-4 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[13px]">
         Failed to load Command Center from FastAPI backend ({error}). Ensure Uvicorn is running on port 8000.
       </div>
     );
@@ -64,7 +64,7 @@ export default function CommandCenterPage() {
     <div className="space-y-4">
       {/* Live Forecast Unavailable Banner (never silently falls back to scenario/cached) */}
       {!isSim && data.weather.forecast_available === false && (
-        <div className="p-3 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[12.5px] space-y-1">
+        <div className="p-3 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[12.5px] space-y-1">
           <div className="font-bold">
             Live forecast unavailable — {data.weather.forecast_error || "Provider unreachable."}
           </div>
@@ -81,7 +81,7 @@ export default function CommandCenterPage() {
         <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#FF9B48]" />
+              <Layers className="w-3.5 h-3.5 text-[#8A4A12] dark:text-[#D08A4A]" />
               Elevated-Risk Zones
             </span>
             <Badge tone={elevatedZones.length > 0 ? "high" : "low"}>
@@ -102,10 +102,10 @@ export default function CommandCenterPage() {
         <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-[var(--teal)]" />
+              <Activity className="w-3.5 h-3.5 text-[var(--accent)]" />
               Active Incidents
             </span>
-            <Badge tone="teal">{data.incidents.length - openIncidents.length} Resolved</Badge>
+            <Badge tone="accent">{data.incidents.length - openIncidents.length} Resolved</Badge>
           </div>
           <div className="mt-1.5 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
             {openIncidents.length}
@@ -118,13 +118,13 @@ export default function CommandCenterPage() {
         <div
           className={`p-3 rounded-[4px] border ${
             criticalIncidents.length > 0
-              ? "bg-gradient-to-b from-[#FF5364]/10 to-[#122431] border-[#FF5364]/45"
+              ? "bg-gradient-to-b from-[#D9635C]/10 to-[#122431] border-[#D9635C]/45"
               : "bg-[var(--bg-panel)] border-[var(--border-hairline)]"
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-              <Siren className="w-3.5 h-3.5 text-[#FF5364]" />
+              <Siren className="w-3.5 h-3.5 text-[#9E2F2A] dark:text-[#E58A84]" />
               Critical Incidents
             </span>
             <Badge tone={criticalIncidents.length > 0 ? "critical" : "low"}>
@@ -144,7 +144,7 @@ export default function CommandCenterPage() {
         <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#37C98A]" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#2C4E6B] dark:text-[#8FB0C9]" />
               Available Response Teams
             </span>
             <Badge tone={availTeams.length > 0 ? "low" : "critical"}>
@@ -183,7 +183,7 @@ export default function CommandCenterPage() {
         <div className="xl:col-span-5 space-y-2">
           <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-1.5">
             <h2 className="text-[14px] font-bold text-[var(--text-primary)]">Priority Incident Queue</h2>
-            <span className="text-[11px] text-[var(--teal)] font-semibold">
+            <span className="text-[11px] text-[var(--accent)] font-semibold">
               {openIncidents.length} Active &middot; Vulnerability First
             </span>
           </div>
@@ -199,12 +199,12 @@ export default function CommandCenterPage() {
                 const tone = toneFromBand(band);
                 const borderLeft =
                   band === "Critical"
-                    ? "border-l-[#FF5364]"
+                    ? "border-l-[#D9635C]"
                     : band === "High"
-                    ? "border-l-[#FF9B48]"
+                    ? "border-l-[#D08A4A]"
                     : band === "Moderate"
-                    ? "border-l-[#E8C45A]"
-                    : "border-l-[#37C98A]";
+                    ? "border-l-[#C3A855]"
+                    : "border-l-[#5B84A8]";
                 const zoneLabel = zoneNameById.get(inc.zone_id) || inc.zone_id;
                 const unitLabel = inc.assigned_team_id
                   ? teamNameById.get(inc.assigned_team_id) || inc.assigned_team_id
@@ -241,8 +241,8 @@ export default function CommandCenterPage() {
                     </div>
 
                     {(Boolean(inc.vulnerable_flag) || Boolean(inc.stranded)) && (
-                      <div className="flex items-center gap-1.5 px-2 py-1 rounded-[3px] bg-[#FF5364]/10 border border-[#FF5364]/30 text-[11px] text-[#FFB3BA]">
-                        <AlertTriangle className="w-3.5 h-3.5 text-[#FF5364] shrink-0" />
+                      <div className="flex items-center gap-1.5 px-2 py-1 rounded-[3px] bg-[#D9635C]/10 border border-[#D9635C]/30 text-[11px] text-[#9E2F2A] dark:text-[#EFC3BE]">
+                        <AlertTriangle className="w-3.5 h-3.5 text-[#9E2F2A] dark:text-[#E58A84] shrink-0" />
                         <span>
                           {[
                             inc.stranded ? `${inc.people_affected} Stranded` : null,
@@ -263,8 +263,8 @@ export default function CommandCenterPage() {
                         href={`/control-room?incident=${encodeURIComponent(inc.incident_id)}`}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] text-[11px] font-bold transition-colors ${
                           band === "Critical"
-                            ? "bg-[var(--teal)] text-[var(--teal-fg)] hover:bg-[var(--teal-hover)]"
-                            : "bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-active)] hover:border-[var(--teal)]"
+                            ? "bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
+                            : "bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-active)] hover:border-[var(--accent)]"
                         }`}
                       >
                         Review & Dispatch
@@ -284,7 +284,7 @@ export default function CommandCenterPage() {
         <div className="lg:col-span-7 space-y-2">
           <div className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-1.5">
             <h2 className="text-[13px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[var(--teal)]" /> Recent Incident Activity
+              <Clock className="w-3.5 h-3.5 text-[var(--accent)]" /> Recent Incident Activity
             </h2>
             <span className="text-[11px] text-[var(--text-muted)]">Chronological SQLite audit log</span>
           </div>
@@ -292,13 +292,13 @@ export default function CommandCenterPage() {
             {data.recent_activity.slice(0, 4).map((ev) => (
               <div
                 key={ev.update_id}
-                className="px-3 py-2 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#21C7B7] text-[12px]"
+                className="px-3 py-2 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#3F6E9E] text-[12px]"
               >
                 <div className="text-[10.5px] font-semibold text-[var(--text-muted)]">
                   {ev.updated_at.slice(0, 19).replace("T", " ")} UTC &middot; {ev.incident_id}
                 </div>
                 <div className="text-[var(--text-primary)] font-medium mt-0.5">
-                  <span className="text-[var(--teal)] font-bold">{ev.new_status}</span> &mdash; {ev.note}
+                  <span className="text-[var(--accent)] font-bold">{ev.new_status}</span> &mdash; {ev.note}
                 </div>
               </div>
             ))}
@@ -308,7 +308,7 @@ export default function CommandCenterPage() {
         <div className="lg:col-span-5 space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-1.5">
             <h2 className="text-[13px] font-bold text-[var(--text-primary)] flex items-center gap-1.5 whitespace-nowrap">
-              <Shield className="w-3.5 h-3.5 text-[var(--teal)]" /> Response Team Availability
+              <Shield className="w-3.5 h-3.5 text-[var(--accent)]" /> Response Team Availability
             </h2>
             <span className="text-[11px] text-[var(--text-muted)] whitespace-nowrap">
               {data.teams.length} registered teams

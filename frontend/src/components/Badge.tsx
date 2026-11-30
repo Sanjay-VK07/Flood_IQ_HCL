@@ -1,20 +1,20 @@
 import React from "react";
 
-export type BadgeTone = "critical" | "high" | "moderate" | "low" | "teal" | "blue" | "neutral";
+export type BadgeTone = "critical" | "high" | "moderate" | "low" | "accent" | "blue" | "neutral";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   critical:
-    "bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5] dark:bg-[#FF5364]/15 dark:text-[#FF8E99] dark:border-[#FF5364]/40",
+    "bg-[#FEF2F2] text-[#991B1B] border-[#DCA8A3] dark:bg-[#D9635C]/15 dark:text-[#E5A099] dark:border-[#D9635C]/40",
   high:
-    "bg-[#FFF7ED] text-[#9A3412] border-[#FDBA74] dark:bg-[#FF9B48]/15 dark:text-[#FF9B48] dark:border-[#FF9B48]/40",
+    "bg-[#FFF7ED] text-[#9A3412] border-[#FDBA74] dark:bg-[#D08A4A]/15 dark:text-[#D08A4A] dark:border-[#D08A4A]/40",
   moderate:
-    "bg-[#FFFBEB] text-[#92400E] border-[#FCD34D] dark:bg-[#E8C45A]/15 dark:text-[#E8C45A] dark:border-[#E8C45A]/40",
+    "bg-[#FFFBEB] text-[#92400E] border-[#D8BB6A] dark:bg-[#C3A855]/15 dark:text-[#D8BB6A] dark:border-[#C3A855]/40",
   low:
-    "bg-[#ECFDF5] text-[#065F46] border-[#6EE7B7] dark:bg-[#37C98A]/15 dark:text-[#37C98A] dark:border-[#37C98A]/40",
-  teal:
-    "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4] dark:bg-[#21C7B7]/15 dark:text-[#21C7B7] dark:border-[#21C7B7]/40",
+    "bg-[#EFF4F9] text-[#2C4E6B] border-[#BFD3E3] dark:bg-[#5B84A8]/15 dark:text-[#9CC0E0] dark:border-[#5B84A8]/40",
+  accent:
+    "bg-[#EFF4F9] text-[#1F4E79] border-[#C6D8E6] dark:bg-[#3F6E9E]/15 dark:text-[#9CC0E0] dark:border-[#3F6E9E]/40",
   blue:
-    "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE] dark:bg-[#55A8FF]/15 dark:text-[#55A8FF] dark:border-[#55A8FF]/40",
+    "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE] dark:bg-[#6B97BF]/15 dark:text-[#8AB4D8] dark:border-[#6B97BF]/40",
   neutral:
     "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
 };

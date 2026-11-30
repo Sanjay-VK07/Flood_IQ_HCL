@@ -106,7 +106,7 @@ function IncidentHistoryInner() {
     <div className="space-y-4">
       <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--teal)]">
+          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--accent)]">
             Operational Archive / Incident History
           </div>
           <h1 className="text-[19px] font-bold text-[var(--text-primary)] mt-0.5">
@@ -121,13 +121,13 @@ function IncidentHistoryInner() {
             type="button"
             onClick={handleExportCsv}
             disabled={exporting}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[var(--text-primary)] font-semibold text-[11.5px] disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-active)] hover:border-[var(--accent)] text-[var(--text-primary)] font-semibold text-[11.5px] disabled:opacity-50 cursor-pointer"
             title="Download all incidents as a CSV audit export"
           >
             <Download className="w-3.5 h-3.5" />
             {exporting ? "Exporting…" : "Export CSV"}
           </button>
-          <Badge tone="teal">Append-Only Audit Log</Badge>
+          <Badge tone="accent">Append-Only Audit Log</Badge>
         </div>
       </div>
 
@@ -140,7 +140,7 @@ function IncidentHistoryInner() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full px-2.5 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--teal)]"
+            className="w-full px-2.5 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
           >
             {STATUSES.map((s) => (
               <option key={s} value={s}>
@@ -157,7 +157,7 @@ function IncidentHistoryInner() {
           <select
             value={zoneFilter}
             onChange={(e) => setZoneFilter(e.target.value)}
-            className="w-full px-2.5 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--teal)]"
+            className="w-full px-2.5 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
           >
             <option value="All">All Zones</option>
             {zones.map((z) => (
@@ -170,7 +170,7 @@ function IncidentHistoryInner() {
       </div>
 
       {error && (
-        <div className="p-4 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[13px]">
+        <div className="p-4 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[13px]">
           Failed to load Incident History ({error}). Ensure FastAPI is running.
         </div>
       )}
@@ -197,12 +197,12 @@ function IncidentHistoryInner() {
                   : "Unassigned";
                 const borderLeft =
                   band === "Critical"
-                    ? "border-l-[#FF5364]"
+                    ? "border-l-[#D9635C]"
                     : band === "High"
-                    ? "border-l-[#FF9B48]"
+                    ? "border-l-[#D08A4A]"
                     : band === "Moderate"
-                    ? "border-l-[#E8C45A]"
-                    : "border-l-[#37C98A]";
+                    ? "border-l-[#C3A855]"
+                    : "border-l-[#5B84A8]";
                 return (
                   <button
                     key={inc.incident_id}
@@ -210,7 +210,7 @@ function IncidentHistoryInner() {
                     onClick={() => setSelectedId(inc.incident_id)}
                     className={`w-full text-left p-3 rounded-[4px] border border-l-[3px] ${borderLeft} transition-colors ${
                       isSel
-                        ? "bg-[var(--bg-elevated)] border-[var(--teal)]"
+                        ? "bg-[var(--bg-elevated)] border-[var(--accent)]"
                         : "bg-[var(--bg-panel)] border-[var(--border-hairline)] hover:border-[var(--border-active)]"
                     }`}
                   >
@@ -247,7 +247,7 @@ function IncidentHistoryInner() {
                   </span>
                 </div>
 
-                <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#55A8FF] text-[12px] text-[#D9E3F2]">
+                <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#6B97BF] text-[12px] text-[var(--text-primary)]">
                   <div>{selectedInc.description}</div>
                   <div className="text-[11px] text-[var(--text-secondary)] mt-1.5">
                     Location: <b>{selectedInc.location_text || "N/A"}</b> &middot; Affected:{" "}
@@ -259,7 +259,7 @@ function IncidentHistoryInner() {
                   {timeline.map((u) => {
                     const isResolved = u.new_status === "Resolved";
                     const isAssigned = u.new_status === "Team Assigned" || u.new_status === "In Progress";
-                    const dotColor = isResolved ? "#37C98A" : isAssigned ? "#21C7B7" : "#55A8FF";
+                    const dotColor = isResolved ? "#5B84A8" : isAssigned ? "#3F6E9E" : "#6B97BF";
                     return (
                       <div key={u.update_id} className="relative">
                         <span
@@ -271,12 +271,12 @@ function IncidentHistoryInner() {
                             <span className="text-[10.5px] font-bold text-[var(--text-muted)]">
                               {u.updated_at.slice(0, 19).replace("T", " ")} UTC
                             </span>
-                            <Badge tone={isResolved ? "low" : isAssigned ? "teal" : "blue"}>
+                            <Badge tone={isResolved ? "low" : isAssigned ? "accent" : "blue"}>
                               {u.new_status || "Update"}
                             </Badge>
                           </div>
                           <div className="text-[13px] font-bold text-[var(--text-primary)] mt-0.5">
-                            {u.old_status || "Created"} &rarr; <span className="text-[var(--teal)]">{u.new_status}</span>
+                            {u.old_status || "Created"} &rarr; <span className="text-[var(--accent)]">{u.new_status}</span>
                           </div>
                           <div className="text-[12px] text-[var(--text-secondary)] mt-0.5">{u.note}</div>
                         </div>

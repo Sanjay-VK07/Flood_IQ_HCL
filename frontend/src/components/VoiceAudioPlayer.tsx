@@ -49,7 +49,7 @@ export function VoiceAudioPlayer({
   return (
     <div className="p-3 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-[var(--teal)]">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-[var(--accent)]">
           <Volume2 className="w-3.5 h-3.5" />
           <span>
             Citizen Voice Message
@@ -61,7 +61,7 @@ export function VoiceAudioPlayer({
             type="button"
             onClick={handleLoadAudio}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] text-[11px] font-bold cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-bold cursor-pointer disabled:opacity-60"
           >
             {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Volume2 className="w-3 h-3" />}
             {loading ? "Loading..." : "Load & Play Audio"}

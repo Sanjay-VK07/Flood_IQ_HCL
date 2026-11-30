@@ -92,7 +92,7 @@ export default function FloodRiskPage() {
 
   if (error) {
     return (
-      <div className="p-4 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[13px]">
+      <div className="p-4 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[13px]">
         Failed to load Flood Risk Intelligence ({error}). Ensure FastAPI is running.
       </div>
     );
@@ -114,7 +114,7 @@ export default function FloodRiskPage() {
     <div className="space-y-4">
       <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--teal)]">
+          <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--accent)]">
             Geospatial Catchment Analysis
           </div>
           <h1 className="text-[19px] font-bold text-[var(--text-primary)] mt-0.5">Flood Risk Intelligence</h1>
@@ -122,14 +122,14 @@ export default function FloodRiskPage() {
             Heuristic flood-risk assessment combining rainfall, drainage capacity, and terrain elevation.
           </p>
         </div>
-        <Badge tone={isSim ? "moderate" : "teal"}>
+        <Badge tone={isSim ? "moderate" : "accent"}>
           {isSim ? `Demo / What-if (${rainfallMm} mm)` : "Live Open-Meteo Forecast"}
         </Badge>
       </div>
 
       {/* Live Forecast Unavailable Banner */}
       {!isSim && data.forecast_available === false && (
-        <div className="p-3 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[#FFB3BA] text-[12.5px] space-y-1">
+        <div className="p-3 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE] text-[12.5px] space-y-1">
           <div className="font-bold">
             Live forecast unavailable — {data.forecast_error || "Provider unreachable."}
           </div>
@@ -151,8 +151,8 @@ export default function FloodRiskPage() {
         </div>
 
         <div className="xl:col-span-6 space-y-3">
-          <details className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#21C7B7]">
-            <summary className="text-[11px] font-bold uppercase tracking-wider text-[var(--teal)] cursor-pointer select-none list-none flex items-center justify-between">
+          <details className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#3F6E9E]">
+            <summary className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)] cursor-pointer select-none list-none flex items-center justify-between">
               <span>Heuristic Calculation Engine</span>
               <span className="text-[var(--text-muted)] font-normal normal-case">How the score is computed ▾</span>
             </summary>
@@ -160,7 +160,7 @@ export default function FloodRiskPage() {
               R = 0.40 &times; P (Rainfall) + 0.30 &times; D (Drainage) + 0.30 &times; L (Low-Lying)
             </div>
             <div className="text-[11px] text-[var(--text-secondary)] mt-1">
-              Normalization: <span className="font-mono text-[#D9E3F2]">P = min(100, (rainfall_mm / 150) &times; 100)</span>. Bands: 0–29 Low, 30–49 Moderate, 50–74 High, 75–100 Critical.
+              Normalization: <span className="font-mono text-[var(--text-primary)]">P = min(100, (rainfall_mm / 150) &times; 100)</span>. Bands: 0–29 Low, 30–49 Moderate, 50–74 High, 75–100 Critical.
             </div>
           </details>
 
@@ -191,19 +191,19 @@ export default function FloodRiskPage() {
                     label: "Rainfall Exposure (40% weight)",
                     raw: focusZone.score_breakdown.rainfall.raw,
                     contrib: focusZone.score_breakdown.rainfall.contribution,
-                    color: "#21C7B7",
+                    color: "#3F6E9E",
                   },
                   {
                     label: "Drainage Vulnerability (30% weight)",
                     raw: focusZone.score_breakdown.drainage.raw,
                     contrib: focusZone.score_breakdown.drainage.contribution,
-                    color: "#FF9B48",
+                    color: "#D08A4A",
                   },
                   {
                     label: "Low-Lying Terrain (30% weight)",
                     raw: focusZone.score_breakdown.low_lying.raw,
                     contrib: focusZone.score_breakdown.low_lying.contribution,
-                    color: "#55A8FF",
+                    color: "#6B97BF",
                   },
                 ].map((f) => (
                   <div key={f.label} className="space-y-0.5">
@@ -255,9 +255,9 @@ export default function FloodRiskPage() {
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: 11, color: "#91A5B3" }} />
-                  <Bar dataKey="Rainfall (40%)" stackId="a" fill="#21C7B7" />
-                  <Bar dataKey="Drainage (30%)" stackId="a" fill="#FF9B48" />
-                  <Bar dataKey="Low-Lying (30%)" stackId="a" fill="#55A8FF" />
+                  <Bar dataKey="Rainfall (40%)" stackId="a" fill="#3F6E9E" />
+                  <Bar dataKey="Drainage (30%)" stackId="a" fill="#D08A4A" />
+                  <Bar dataKey="Low-Lying (30%)" stackId="a" fill="#6B97BF" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -266,7 +266,7 @@ export default function FloodRiskPage() {
       </div>
 
       {/* Predictive Flood Intelligence (Early Warning) */}
-      <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#55A8FF]">
+      <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#6B97BF]">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div>
             <h2 className="text-[13px] font-bold text-[var(--text-primary)]">
@@ -289,7 +289,7 @@ export default function FloodRiskPage() {
               type="button"
               onClick={() => void loadForecast()}
               disabled={forecastLoading}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--teal)] text-[11px] font-semibold text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[11px] font-semibold text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3 h-3 ${forecastLoading ? "animate-spin" : ""}`} />
               <span>{forecastLoading ? "Refreshing..." : "Refresh Forecast"}</span>
@@ -297,7 +297,7 @@ export default function FloodRiskPage() {
           </div>
         </div>
         {forecastError && (
-          <div className="mb-2 p-2 rounded-[4px] bg-[#FF5364]/15 border border-[#FF5364]/40 text-[11px] text-[#FFB3BA]">
+          <div className="mb-2 p-2 rounded-[4px] bg-[#D9635C]/15 border border-[#D9635C]/40 text-[11px] text-[#9E2F2A] dark:text-[#EFC3BE]">
             Latest forecast refresh failed: {forecastError}
           </div>
         )}
@@ -407,16 +407,16 @@ export default function FloodRiskPage() {
               <th className="py-2">Key Drivers</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1E384D]/70 text-[#D9E3F2]">
+          <tbody className="divide-y divide-[#1E384D]/70 text-[var(--text-primary)]">
             {data.zones.map((z) => {
               const dotColor =
                 z.risk_level === "Critical"
-                  ? "#FF5364"
+                  ? "#D9635C"
                   : z.risk_level === "High"
-                  ? "#FF9B48"
+                  ? "#D08A4A"
                   : z.risk_level === "Moderate"
-                  ? "#E8C45A"
-                  : "#37C98A";
+                  ? "#C3A855"
+                  : "#5B84A8";
               return (
                 <tr key={z.zone_id}>
                   <td className="py-2 pr-3 font-semibold text-[var(--text-primary)]">
@@ -471,7 +471,7 @@ export default function FloodRiskPage() {
 
       {/* Risk-Triggered Preparedness Actions (persisted in SQLite) */}
       {checklists.length > 0 && (
-        <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[var(--teal)] space-y-2.5">
+        <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[var(--accent)] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-1.5">
             <h2 className="text-[13px] font-bold text-[var(--text-primary)]">
               Risk-Triggered Preparedness Actions
@@ -509,7 +509,7 @@ export default function FloodRiskPage() {
                           await api.togglePreparednessAction(act.action_id, next);
                           await loadChecklists();
                         }}
-                        className="mt-0.5 accent-[var(--teal)] cursor-pointer"
+                        className="mt-0.5 accent-[var(--accent)] cursor-pointer"
                       />
                       <span className={act.completed ? "line-through text-[var(--text-muted)]" : "text-[var(--text-primary)]"}>
                         {act.action_text}
@@ -530,7 +530,7 @@ export default function FloodRiskPage() {
             <h2 className="text-[13px] font-bold text-[var(--text-primary)]">
               Real-World Dataset &amp; Model Status
             </h2>
-            <Badge tone="teal">Explainable Heuristic (Data-Driven)</Badge>
+            <Badge tone="accent">Explainable Heuristic (Data-Driven)</Badge>
           </div>
           {dsStatus?.available ? (
             <div className="space-y-2 text-[12px] text-[var(--text-secondary)]">
@@ -550,7 +550,7 @@ export default function FloodRiskPage() {
                 </div>
                 <div className="p-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
                   <div className="text-[10px] uppercase text-[var(--text-muted)] font-bold">Confirmed Events (1)</div>
-                  <div className="text-[15px] font-bold text-[var(--teal)]">
+                  <div className="text-[15px] font-bold text-[var(--accent)]">
                     {dsStatus.class_distribution?.["1"] ?? 0}
                   </div>
                 </div>
@@ -564,7 +564,7 @@ export default function FloodRiskPage() {
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <a
                   href={`${getApiBase()}/api/dataset/download`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[var(--text-primary)] font-semibold text-[11.5px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-active)] hover:border-[var(--accent)] text-[var(--text-primary)] font-semibold text-[11.5px]"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download dataset (provenance)
@@ -588,13 +588,13 @@ export default function FloodRiskPage() {
               <div className="grid grid-cols-3 gap-2">
                 <div className="p-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
                   <div className="text-[10px] uppercase text-[var(--text-muted)] font-bold">Max 24h Peak</div>
-                  <div className="text-[15px] font-bold text-[#FF5364]">
+                  <div className="text-[15px] font-bold text-[#9E2F2A] dark:text-[#E58A84]">
                     {histWeather.summary.max_24h_mm ?? "—"} mm
                   </div>
                 </div>
                 <div className="p-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
                   <div className="text-[10px] uppercase text-[var(--text-muted)] font-bold">95th Pct (24h)</div>
-                  <div className="text-[15px] font-bold text-[#FF9B48]">
+                  <div className="text-[15px] font-bold text-[#8A4A12] dark:text-[#D08A4A]">
                     {histWeather.summary.p95_24h_mm ?? "—"} mm
                   </div>
                 </div>
@@ -607,7 +607,7 @@ export default function FloodRiskPage() {
               </div>
               <p className="text-[11px] text-[var(--text-secondary)]">
                 Observed across <b className="text-[var(--text-primary)]">{histWeather.summary.total_days?.toLocaleString()}</b> historical days.
-                Active scenario (<b className="text-[var(--teal)]">{data.source_label}</b>) is clearly separated from historical archive statistics.
+                Active scenario (<b className="text-[var(--accent)]">{data.source_label}</b>) is clearly separated from historical archive statistics.
               </p>
             </div>
           ) : (
