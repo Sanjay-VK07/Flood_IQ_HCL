@@ -6,6 +6,13 @@ import type {
   DatasetStatusResponse,
   HistoricalWeatherResponse,
   ForecastResponse,
+  HazardGuidance,
+  HazardKey,
+  HazardsOverview,
+  RelayConfig,
+  RelayIngestResponse,
+  RelayPacket,
+  VoiceIntakeReport,
   Incident,
   IncidentUpdate,
   LoginResponse,
@@ -121,10 +128,11 @@ export const api = {
       body: JSON.stringify({ rainfall_mm: rainfallMm, use_simulation: useSimulation }),
     }),
 
-  listIncidents: (status?: string, zoneId?: string) => {
+  listIncidents: (status?: string, zoneId?: string, requestType?: string) => {
     const params = new URLSearchParams();
     if (status && status !== "All") params.set("status", status);
     if (zoneId && zoneId !== "All") params.set("zone_id", zoneId);
+    if (requestType && requestType !== "All") params.set("request_type", requestType);
     const qs = params.toString();
     return request<Incident[]>(`/api/incidents${qs ? `?${qs}` : ""}`);
   },
@@ -153,6 +161,7 @@ export const api = {
     description: string;
     location_text: string;
     reported_category: string;
+    request_type?: "emergency" | "civic";
     reported_urgency?: string | null;
     people_affected: number;
     photo_data_url?: string | null;
@@ -279,4 +288,45 @@ export const api = {
     request<HistoricalWeatherResponse>(
       `/api/weather/historical/${encodeURIComponent(zoneId)}?days=${days}`
     ),
+
+  getHazards: (rainfallMm: number, useSimulation: boolean, demo: boolean) =>
+    request<HazardsOverview>(
+      `/api/hazards?rainfall_mm=${encodeURIComponent(rainfallMm)}&use_simulation=${useSimulation}&demo=${demo}`
+    ),
+
+  getHazardGuidance: (hazard: HazardKey, language: string) =>
+    request<HazardGuidance>(
+      `/api/hazards/guidance?hazard=${encodeURIComponent(hazard)}&language=${encodeURIComponent(language)}`
+    ),
+
+  getRelayConfig: () => request<RelayConfig>("/api/relay/config"),
+
+  buildRelayPacket: (payload: {
+    hazard: string;
+    zone_id: string;
+    category: string;
+    message: string;
+    people: number;
+    urgency?: string | null;
+    language: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    hops: number;
+  }) =>
+    request<{ packet: string; length: number; format: string }>("/api/relay/build", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  ingestRelayPacket: (packet: string, transport: string) =>
+    request<RelayIngestResponse>("/api/relay/ingest", {
+      method: "POST",
+      body: JSON.stringify({ packet, transport }),
+    }),
+
+  listRelayPackets: (limit = 30) =>
+    request<{ count: number; packets: RelayPacket[] }>(`/api/relay/packets?limit=${limit}`),
+
+  getVoiceIntake: (limit = 25) =>
+    request<{ count: number; reports: VoiceIntakeReport[] }>(`/api/voice/intake?limit=${limit}`),
 };

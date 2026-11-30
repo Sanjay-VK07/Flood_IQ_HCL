@@ -179,6 +179,7 @@ export interface Incident {
   description: string;
   location_text: string;
   reported_category: string;
+  request_type?: "emergency" | "civic";
   reported_urgency?: string | null;
   people_affected: number;
   ai_category: string | null;
@@ -293,6 +294,7 @@ export interface TeamRecommendation {
   distance_desc?: string;
   alternatives: TeamCandidate[];
   available_team_count: number;
+  eligible_team_count?: number;
 }
 
 export interface WeatherContext {
@@ -411,6 +413,161 @@ export interface HistoricalWeatherResponse {
     soil_moisture: number | null;
     flood_event: string;
   }[];
+}
+
+/* ------------------------------------------------------------------ *
+ * Multi-hazard (flood + heatwave + earthquake) and no-tower relay
+ * ------------------------------------------------------------------ */
+
+export type HazardKey = "flood" | "heatwave" | "earthquake";
+
+export interface HeatMetrics {
+  temperature_c: number | null;
+  relative_humidity: number | null;
+  heat_index_c: number | null;
+  peak_heat_index_c: number | null;
+  peak_at: string | null;
+  apparent_c: number | null;
+}
+
+export interface HazardSignal {
+  score: number;
+  level: RiskBand;
+  available: boolean;
+  detail: string[];
+  metrics?: HeatMetrics | null;
+}
+
+export interface HazardZoneRow {
+  zone_id: string;
+  zone_name: string;
+  latitude: number;
+  longitude: number;
+  hazards: Record<HazardKey, HazardSignal>;
+  overall: {
+    hazard: HazardKey;
+    hazard_label: string;
+    score: number;
+    level: RiskBand;
+  };
+}
+
+export interface HazardSummaryBlock {
+  available: boolean;
+  data_source?: string | null;
+  source_label?: string | null;
+  reason?: string | null;
+  fetched_at?: string | null;
+  peak_score?: number | null;
+  peak_level?: RiskBand | null;
+  note?: string | null;
+  peak_heat_index_c?: number | null;
+  event_count?: number | null;
+  max_magnitude?: number | null;
+  nearest_event_km?: number | null;
+  aftershock?: { likelihood: number; basis: string } | null;
+  events?: { event_id: string; magnitude: number; place: string | null; distance_km: number }[];
+}
+
+export interface GuidanceBlock {
+  headline: string;
+  do: string[];
+  avoid: string[];
+  officer: string[];
+}
+
+export interface HazardGuidance {
+  hazard: HazardKey;
+  label: string;
+  language: string;
+  headline: string;
+  do: string[];
+  avoid: string[];
+  officer_actions: string[];
+  emergency_numbers: Record<string, string>;
+}
+
+export interface HazardsOverview {
+  generated_at: string;
+  demo_scenario: boolean;
+  hazard_labels: Record<string, string>;
+  hazards: Record<HazardKey, HazardSummaryBlock>;
+  summary: {
+    dominant_hazard: HazardKey;
+    dominant_hazard_label: string;
+    counts: Record<RiskBand, number>;
+    zones: number;
+  };
+  zones: HazardZoneRow[];
+  flood_context: {
+    mode?: string;
+    source_label?: string | null;
+    forecast_available?: boolean | null;
+    forecast_error?: string | null;
+    fetched_at?: string | null;
+    coverage_start?: string | null;
+    coverage_end?: string | null;
+  };
+}
+
+export interface RelayPacket {
+  packet_id: string;
+  hazard: HazardKey;
+  transport: string;
+  zone_id: string | null;
+  reported_category: string | null;
+  urgency: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  people_affected: number;
+  message: string;
+  hops: number;
+  raw_packet: string;
+  incident_id: string | null;
+  status: string;
+  received_at: string;
+  duplicate?: boolean;
+}
+
+export interface RelayTransport {
+  id: string;
+  label: string;
+  detail: string;
+  live: boolean;
+}
+
+export interface RelayConfig {
+  sms_gateway_number: string;
+  sms_shortcode: string;
+  mesh_channel: string;
+  packet_format: string;
+  transports: RelayTransport[];
+  note: string;
+}
+
+export interface RelayIngestResponse {
+  packet: RelayPacket;
+  incident: Incident | null;
+  priority_breakdown?: PriorityBreakdown;
+  warnings: string[];
+}
+
+export interface VoiceIntakeReport {
+  incident_id: string;
+  zone_id: string;
+  zone_name: string;
+  location_text: string | null;
+  status: string;
+  priority_score: number | null;
+  ai_category: string | null;
+  ai_urgency: string | null;
+  report_language: string | null;
+  voice_duration_sec: number | null;
+  voice_transcript: string | null;
+  voice_transcript_status: string | null;
+  description: string | null;
+  assigned_team_id: string | null;
+  created_at: string;
 }
 
 export interface SystemStatusResponse {

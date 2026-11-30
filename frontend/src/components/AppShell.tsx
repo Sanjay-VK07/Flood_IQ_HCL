@@ -15,6 +15,8 @@ import {
   Menu,
   X,
   CloudRain,
+  Activity,
+  Signal,
   LogOut,
   UserCheck,
   SlidersHorizontal,
@@ -25,10 +27,12 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 
 const NAV_ITEMS = [
   { href: "/", label: "Command Center", icon: LayoutGrid },
+  { href: "/hazards", label: "All-Hazard Command", icon: Activity },
   { href: "/risk", label: "Flood Risk Intelligence", icon: Waves },
   { href: "/preparedness", label: "Preparedness", icon: ShieldCheck },
   { href: "/report", label: "Citizen Reporting", icon: Megaphone },
   { href: "/control-room", label: "Response Control Room", icon: Radio },
+  { href: "/comms", label: "Field Comms & Voice", icon: Signal },
   { href: "/history", label: "Incident History", icon: History },
   { href: "/system", label: "System Information", icon: Server },
 ];
@@ -87,7 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </p>
           <Link
             href="/login"
-            className="inline-block px-4 py-2 rounded-[6px] bg-[var(--teal)] text-[var(--teal-fg)] text-[12px] font-bold"
+            className="inline-block px-4 py-2 rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] text-[12px] font-bold"
           >
             Go to Sign In
           </Link>
@@ -109,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Brand */}
         <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--border-hairline)]">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-[6px] bg-[var(--teal)] text-[var(--teal-fg)] flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
               <Waves className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -117,11 +121,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 FloodIQ
               </div>
               <div className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)] mt-1 truncate">
-                Disaster Platform
+                Multi-Hazard Ops
               </div>
             </div>
           </div>
-          <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)] rounded-[3px] shrink-0 mr-7 lg:mr-0">
+          <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--accent)] rounded-[3px] shrink-0 mr-7 lg:mr-0">
             OPS
           </span>
         </div>
@@ -140,7 +144,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 className={`flex items-center gap-2.5 px-2.5 py-2 rounded-[6px] text-[12.5px] transition-colors ${active
-                  ? "bg-[var(--teal)] text-[var(--teal-fg)] font-bold"
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)] font-bold"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] font-medium"
                   }`}
               >
@@ -157,12 +161,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="p-2 rounded-[6px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <UserCheck className="w-3.5 h-3.5 text-[var(--teal)] shrink-0" />
+              <UserCheck className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <span className="font-semibold text-[var(--text-primary)] truncate">
                 {user.full_name}
               </span>
             </div>
-            <span className="px-1.5 py-0.5 rounded-[3px] bg-[var(--bg-panel)] text-[var(--teal)] text-[9px] font-bold uppercase border border-[var(--border-hairline)]">
+            <span className="px-1.5 py-0.5 rounded-[3px] bg-[var(--bg-panel)] text-[var(--accent)] text-[9px] font-bold uppercase border border-[var(--border-hairline)]">
               Officer
             </span>
           </div>
@@ -172,7 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               await logout();
               router.replace("/login");
             }}
-            className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded-[4px] bg-[var(--bg-panel)] hover:border-[var(--teal)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded-[4px] bg-[var(--bg-panel)] hover:border-[var(--accent)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             <LogOut className="w-3 h-3" />
             <span>Sign Out / Switch Role</span>
@@ -183,7 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           type="button"
           onClick={resetDemo}
           disabled={resetting}
-          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--teal)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors disabled:opacity-50 cursor-pointer"
+          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors disabled:opacity-50 cursor-pointer"
         >
           <RotateCcw className={`w-3.5 h-3.5 ${resetting ? "animate-spin" : ""}`} />
           <span>{resetting ? "Resetting..." : "Reset Scenario Data"}</span>
@@ -192,7 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="p-2 rounded-[6px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] space-y-1">
           <div className="flex justify-between">
             <span className="font-semibold text-[var(--text-primary)]">Hyderabad Coverage</span>
-            <span className="text-[var(--teal)] font-semibold">5 Zones</span>
+            <span className="text-[var(--accent)] font-semibold">5 Zones</span>
           </div>
           <div className="flex justify-between text-[var(--text-secondary)]">
             <span>Dispatch Gate</span>
@@ -247,8 +251,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase tracking-[0.06em] border ${isSim
-                  ? "bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5] dark:bg-[#FF5364]/15 dark:text-[#FF8E99] dark:border-[#FF5364]/45"
-                  : "bg-[#ECFDF5] text-[#065F46] border-[#6EE7B7] dark:bg-[#37C98A]/15 dark:text-[#37C98A] dark:border-[#37C98A]/45"
+                  ? "bg-[#FEF2F2] text-[#991B1B] border-[#DCA8A3] dark:bg-[#D9635C]/15 dark:text-[#E5A099] dark:border-[#D9635C]/45"
+                  : "bg-[#EFF4F9] text-[#2C4E6B] border-[#BFD3E3] dark:bg-[#5B84A8]/15 dark:text-[#9CC0E0] dark:border-[#5B84A8]/45"
                   }`}
               >
                 <span
@@ -258,7 +262,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {isSim ? "Demo / What-if Mode" : "Live Open-Meteo Forecast"}
               </span>
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)]">
-                <CloudRain className="w-3.5 h-3.5 text-[var(--teal)]" />
+                <CloudRain className="w-3.5 h-3.5 text-[var(--accent)]" />
                 {isSim ? `What-if Input: ${rainfallMm} mm` : "Open-Meteo Forecast (Auto)"}
               </span>
             </div>
@@ -272,7 +276,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setUseSimulation(false);
                     setCustomOpen(false);
                   }}
-                  className="h-7 px-2 rounded-[5px] text-[11px] font-bold border border-[var(--teal)] bg-[var(--teal)] text-[var(--teal-fg)] cursor-pointer"
+                  className="h-7 px-2 rounded-[5px] text-[11px] font-bold border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
                 >
                   Return to Live Forecast
                 </button>
@@ -289,8 +293,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setCustomOpen((prev) => !prev);
                   }}
                   className={`h-7 px-2 rounded-[5px] text-[11px] font-semibold border transition-colors inline-flex items-center gap-1 cursor-pointer ${isSim
-                    ? "bg-[#FEF2F2] text-[#991B1B] border-[#FCA5A5] dark:bg-[#FF5364]/15 dark:text-[#FF8E99] dark:border-[#FF5364]/45 font-bold"
-                    : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--teal)] hover:text-[var(--text-primary)]"
+                    ? "bg-[#FEF2F2] text-[#991B1B] border-[#DCA8A3] dark:bg-[#D9635C]/15 dark:text-[#E5A099] dark:border-[#D9635C]/45 font-bold"
+                    : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
                     }`}
                 >
                   <SlidersHorizontal className="w-3 h-3" />
@@ -307,8 +311,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         type="button"
                         onClick={() => setUseSimulation(!isSim)}
                         className={`px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase border cursor-pointer ${isSim
-                          ? "bg-[#FF5364]/15 text-[#FF8E99] border-[#FF5364]/40"
-                          : "bg-[#ECFDF5] dark:bg-[#37C98A]/15 text-[#065F46] dark:text-[#37C98A] border-[#6EE7B7] dark:border-[#37C98A]/40"
+                          ? "bg-[#D9635C]/15 text-[#9E2F2A] dark:text-[#E5A099] border-[#D9635C]/40"
+                          : "bg-[#EFF4F9] dark:bg-[#5B84A8]/15 text-[#2C4E6B] dark:text-[#9CC0E0] border-[#BFD3E3] dark:border-[#5B84A8]/40"
                           }`}
                       >
                         {isSim ? "Demo Active" : "Live Mode"}
@@ -328,7 +332,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             setRainfallMm(p.mm);
                             setCustomOpen(false);
                           }}
-                          className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--teal)] text-[10.5px] font-semibold text-[var(--text-secondary)] cursor-pointer"
+                          className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[10.5px] font-semibold text-[var(--text-secondary)] cursor-pointer"
                         >
                           {p.label}
                         </button>
@@ -340,7 +344,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-[12px]">
                             <span className="text-[var(--text-secondary)]">Scenario Rainfall</span>
-                            <span className="font-bold text-[var(--teal)]">{draftMm} mm</span>
+                            <span className="font-bold text-[var(--accent)]">{draftMm} mm</span>
                           </div>
                           <input
                             type="range"
@@ -349,7 +353,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             step={5}
                             value={draftMm}
                             onChange={(e) => setDraftMm(Number(e.target.value))}
-                            className="w-full accent-[var(--teal)] cursor-pointer"
+                            className="w-full accent-[var(--accent)] cursor-pointer"
                             aria-label="Custom Scenario Rainfall (mm)"
                           />
                         </div>
@@ -368,7 +372,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               setRainfallMm(draftMm);
                               setCustomOpen(false);
                             }}
-                            className="px-3 py-1 rounded-[5px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] text-[11px] font-bold cursor-pointer"
+                            className="px-3 py-1 rounded-[5px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-bold cursor-pointer"
                           >
                             Apply
                           </button>

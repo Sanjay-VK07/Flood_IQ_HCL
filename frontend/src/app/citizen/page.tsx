@@ -59,22 +59,55 @@ import type {
 
 type CitizenTab = "overview" | "report" | "my-incidents" | "track" | "safety";
 
-const CATEGORIES = [
-  { id: "Water Rescue", label: "Water Rescue / Stranded", desc: "People trapped by rising floodwaters" },
+const EMERGENCY_CATEGORIES = [
+  { id: "Water Rescue", label: "Water Rescue / Stranded", desc: "People trapped by rising water" },
+  { id: "Medical Emergency", label: "Medical Emergency", desc: "Injury, collapse, or urgent medical help" },
   { id: "Road Blockage", label: "Road Inundation / Blocked", desc: "Submerged road or traffic impassable" },
-  { id: "Drainage Blockage", label: "Drainage / Nala Overflow", desc: "Blocked storm drain or waterlogging" },
-  { id: "Power Hazard", label: "Electrical / Power Hazard", desc: "Downed wire or flooded transformer" },
-  { id: "Shelter / Relief", label: "Shelter & Relief Aid", desc: "Evacuation shelter or supply request" },
-  { id: "Other", label: "Other Flood Incident", desc: "General urban flood hazard report" },
+  { id: "Infrastructure Damage", label: "Infrastructure Damage", desc: "Collapsed structure, bridge, or utility damage" },
+  { id: "Flooded Building", label: "Flooded Building", desc: "Water entering a home or shelter" },
+  { id: "Other", label: "Other Emergency", desc: "Any other threat to life or safety" },
 ];
 
+const CIVIC_CATEGORIES = [
+  { id: "Fallen Tree", label: "Fallen Tree", desc: "Tree blocking a road, lane, or property" },
+  { id: "Waterlogging", label: "Waterlogging", desc: "Standing water on a road or locality" },
+  { id: "Blocked Drainage", label: "Blocked Drainage", desc: "Blocked storm drain or nala overflow" },
+  { id: "Road Obstruction", label: "Road Obstruction", desc: "Debris or material blocking the carriageway" },
+  { id: "Road Damage", label: "Road Damage", desc: "Potholes, cave-in, or damaged surface" },
+  { id: "Electrical Hazard", label: "Electrical Hazard", desc: "Fallen pole or low-hanging wire (keep away)" },
+];
+
+const REPORT_TYPE_COPY: Record<CitizenLang, { label: string; emergency: string; civic: string; emergencyHint: string; civicHint: string }> = {
+  en: {
+    label: "Report Type",
+    emergency: "Emergency",
+    civic: "Civic Issue",
+    emergencyHint: "Threat to life: rescue, medical, flooding",
+    civicHint: "Municipal repair: tree, drainage, road, electrical",
+  },
+  hi: {
+    label: "रिपोर्ट का प्रकार",
+    emergency: "आपातकाल",
+    civic: "नगर निगम शिकायत",
+    emergencyHint: "जीवन को खतरा: बचाव, चिकित्सा, बाढ़",
+    civicHint: "मरम्मत: पेड़, नाली, सड़क, बिजली",
+  },
+  te: {
+    label: "నివేదిక రకం",
+    emergency: "అత్యవసరం",
+    civic: "మున్సిపల్ సమస్య",
+    emergencyHint: "ప్రాణానికి ముప్పు: రక్షణ, వైద్యం, వరద",
+    civicHint: "మరమ్మతు: చెట్టు, డ్రెయినేజీ, రహదారి, విద్యుత్",
+  },
+};
+
 const STATUS_BADGE: Record<string, string> = {
-  Triaged: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE] dark:bg-[#55A8FF]/15 dark:text-[#55A8FF] dark:border-[#55A8FF]/40",
-  "In Review": "bg-[#FFFBEB] text-[#92400E] border-[#FCD34D] dark:bg-[#E8C45A]/15 dark:text-[#E8C45A] dark:border-[#E8C45A]/40",
+  Triaged: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE] dark:bg-[#6B97BF]/15 dark:text-[#8AB4D8] dark:border-[#6B97BF]/40",
+  "In Review": "bg-[#FFFBEB] text-[#92400E] border-[#D8BB6A] dark:bg-[#C3A855]/15 dark:text-[#D8BB6A] dark:border-[#C3A855]/40",
   "Team Assigned": "bg-[#F3E8FF] text-[#6B21A8] border-[#D8B4FE] dark:bg-[#A855F7]/15 dark:text-[#C084FC] dark:border-[#A855F7]/40",
-  Acknowledged: "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4] dark:bg-[#21C7B7]/15 dark:text-[#21C7B7] dark:border-[#21C7B7]/40",
+  Acknowledged: "bg-[#EFF4F9] text-[#1F4E79] border-[#C6D8E6] dark:bg-[#3F6E9E]/15 dark:text-[#9CC0E0] dark:border-[#3F6E9E]/40",
   "In Progress": "bg-[#FFF7ED] text-[#9A3412] border-[#FDBA74] dark:bg-[#F97316]/15 dark:text-[#FB923C] dark:border-[#F97316]/40",
-  Resolved: "bg-[#ECFDF5] text-[#065F46] border-[#6EE7B7] dark:bg-[#37C98A]/15 dark:text-[#37C98A] dark:border-[#37C98A]/40",
+  Resolved: "bg-[#EFF4F9] text-[#2C4E6B] border-[#BFD3E3] dark:bg-[#5B84A8]/15 dark:text-[#9CC0E0] dark:border-[#5B84A8]/40",
 };
 
 // Plain-language "is help coming?" status for citizens, derived from the real
@@ -95,9 +128,9 @@ function helpStatus(status: string): { label: string; tone: "pending" | "active"
 }
 
 const HELP_TONE: Record<string, string> = {
-  pending: "bg-[#FFFBEB] text-[#92400E] border-[#FCD34D] dark:bg-[#E8C45A]/12 dark:text-[#E8C45A] dark:border-[#E8C45A]/40",
-  active: "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4] dark:bg-[#21C7B7]/12 dark:text-[#21C7B7] dark:border-[#21C7B7]/40",
-  done: "bg-[#ECFDF5] text-[#065F46] border-[#6EE7B7] dark:bg-[#37C98A]/12 dark:text-[#37C98A] dark:border-[#37C98A]/40",
+  pending: "bg-[#FFFBEB] text-[#92400E] border-[#D8BB6A] dark:bg-[#C3A855]/12 dark:text-[#D8BB6A] dark:border-[#C3A855]/40",
+  active: "bg-[#EFF4F9] text-[#1F4E79] border-[#C6D8E6] dark:bg-[#3F6E9E]/12 dark:text-[#9CC0E0] dark:border-[#3F6E9E]/40",
+  done: "bg-[#EFF4F9] text-[#2C4E6B] border-[#BFD3E3] dark:bg-[#5B84A8]/12 dark:text-[#9CC0E0] dark:border-[#5B84A8]/40",
 };
 
 export default function CitizenPortalPage() {
@@ -114,7 +147,10 @@ export default function CitizenPortalPage() {
   const [loadingList, setLoadingList] = useState(false);
 
   const [zoneId, setZoneId] = useState("musi_riverfront");
+  const [reportType, setReportType] = useState<"emergency" | "civic">("emergency");
   const [category, setCategory] = useState("Water Rescue");
+  const categoryOptions = reportType === "civic" ? CIVIC_CATEGORIES : EMERGENCY_CATEGORIES;
+  const reportTypeCopy = REPORT_TYPE_COPY[lang];
   const [reportedUrgency, setReportedUrgency] = useState<string>("High");
   const [locationText, setLocationText] = useState("");
   const [pinLat, setPinLat] = useState<number | null>(null);
@@ -168,6 +204,11 @@ export default function CitizenPortalPage() {
   const [followupAnswers, setFollowupAnswers] = useState<Record<number, "Yes" | "No">>({});
 
   useEffect(() => {
+    if (reportType === "civic") {
+      setFollowupQuestions([]);
+      setFollowupAnswers({});
+      return;
+    }
     let active = true;
     api
       .getFollowupQuestions(category, lang)
@@ -202,7 +243,7 @@ export default function CitizenPortalPage() {
     return () => {
       active = false;
     };
-  }, [category, lang]);
+  }, [category, lang, reportType]);
 
   const loadBaseData = useCallback(async () => {
     setLoadingRisk(true);
@@ -504,6 +545,7 @@ export default function CitizenPortalPage() {
     const payload = {
       zone_id: zoneId,
       reported_category: category,
+      request_type: reportType,
       reported_urgency: reportedUrgency,
       location_text: locationText,
       latitude: pinLat,
@@ -548,6 +590,7 @@ export default function CitizenPortalPage() {
         fd.append("zone_id", zoneId);
         fd.append("location_text", locationText);
         fd.append("reported_category", category);
+        fd.append("request_type", reportType);
         fd.append("reported_urgency", reportedUrgency);
         fd.append("people_affected", String(peopleAffected));
         fd.append("description", combinedDescription);
@@ -641,7 +684,7 @@ export default function CitizenPortalPage() {
       <header className="sticky top-0 z-30 bg-[var(--bg-rail)]/95 backdrop-blur border-b border-[var(--border-hairline)] px-4 py-3">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-[8px] bg-[var(--teal)] text-[var(--teal-fg)] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-[8px] bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
               <Waves className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -649,7 +692,7 @@ export default function CitizenPortalPage() {
                 <span className="text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
                   FloodIQ
                 </span>
-                <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)] text-[10px] font-bold uppercase whitespace-nowrap">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--accent)] text-[10px] font-bold uppercase whitespace-nowrap">
                   {t.portalTitle}
                 </span>
               </div>
@@ -663,7 +706,7 @@ export default function CitizenPortalPage() {
 
           <div className="flex items-center gap-2 shrink-0">
             <div className="flex items-center gap-1 px-2 py-1 rounded-[6px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
-              <Globe className="w-3.5 h-3.5 text-[var(--teal)] shrink-0" />
+              <Globe className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <label htmlFor="citizen-lang-select" className="sr-only">
                 {t.languageLabel}
               </label>
@@ -689,7 +732,7 @@ export default function CitizenPortalPage() {
                   await logout();
                   router.replace("/login");
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--teal)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{t.auth.logout}</span>
@@ -697,7 +740,7 @@ export default function CitizenPortalPage() {
             ) : (
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[var(--teal)] text-[var(--teal-fg)] text-[11.5px] font-bold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] text-[11.5px] font-bold"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>{t.auth.signIn}</span>
@@ -714,10 +757,10 @@ export default function CitizenPortalPage() {
             !liveForecastAvailable
               ? "bg-[var(--bg-elevated)] border-[var(--border-active)] text-[var(--text-secondary)]"
               : forecastCached
-              ? "bg-[#FFFBEB] dark:bg-[#F59E0B]/15 border-[#FCD34D] dark:border-[#F59E0B]/45 text-[#92400E] dark:text-[#F59E0B]"
+              ? "bg-[#FFFBEB] dark:bg-[#C08A2E]/15 border-[#D8BB6A] dark:border-[#C08A2E]/45 text-[#92400E] dark:text-[#C08A2E]"
               : highRiskCount > 0
-              ? "bg-[#FEF2F2] dark:bg-[#FF5364]/15 border-[#FCA5A5] dark:border-[#FF5364]/40 text-[#991B1B] dark:text-[#FF8E99]"
-              : "bg-[#ECFDF5] dark:bg-[#37C98A]/12 border-[#6EE7B7] dark:border-[#37C98A]/40 text-[#065F46] dark:text-[#37C98A]"
+              ? "bg-[#FEF2F2] dark:bg-[#D9635C]/15 border-[#DCA8A3] dark:border-[#D9635C]/40 text-[#991B1B] dark:text-[#E5A099]"
+              : "bg-[#EFF4F9] dark:bg-[#5B84A8]/12 border-[#BFD3E3] dark:border-[#5B84A8]/40 text-[#2C4E6B] dark:text-[#9CC0E0]"
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -726,10 +769,10 @@ export default function CitizenPortalPage() {
                 !liveForecastAvailable
                   ? "bg-slate-400"
                   : forecastCached
-                  ? "bg-[#F59E0B]"
+                  ? "bg-[#C08A2E]"
                   : highRiskCount > 0
-                  ? "bg-[#DC2626] dark:bg-[#FF5364]"
-                  : "bg-[#10B981]"
+                  ? "bg-[#C0504A] dark:bg-[#D9635C]"
+                  : "bg-[#5B84A8]"
               }`}
             />
             <span className="whitespace-normal sm:truncate">
@@ -749,15 +792,26 @@ export default function CitizenPortalPage() {
           </span>
         </div>
 
+        <Link
+          href="/citizen/offline"
+          className="flex items-center gap-2 px-3 py-2 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[11.5px] font-semibold text-[var(--text-primary)]"
+        >
+          <WifiOff className="w-4 h-4 text-[var(--accent)] shrink-0" />
+          <span className="min-w-0">
+            No network or tower? Send a report by SMS from the low-network page.
+          </span>
+          <span className="ml-auto shrink-0 text-[var(--accent)]">Open</span>
+        </Link>
+
         {advisories.length > 0 && (
           <div className="space-y-2">
             {advisories.map((adv) => {
               const tone =
                 adv.severity === "Emergency"
-                  ? "bg-[#FEF2F2] dark:bg-[#FF5364]/15 border-[#FCA5A5] dark:border-[#FF5364]/50 text-[#991B1B] dark:text-[#FF8E99]"
+                  ? "bg-[#FEF2F2] dark:bg-[#D9635C]/15 border-[#DCA8A3] dark:border-[#D9635C]/50 text-[#991B1B] dark:text-[#E5A099]"
                   : adv.severity === "Warning"
-                  ? "bg-[#FFFBEB] dark:bg-[#F59E0B]/15 border-[#FCD34D] dark:border-[#F59E0B]/45 text-[#92400E] dark:text-[#F59E0B]"
-                  : "bg-[#F0FDFA] dark:bg-[#21C7B7]/12 border-[#99F6E4] dark:border-[#21C7B7]/40 text-[#0F766E] dark:text-[#21C7B7]";
+                  ? "bg-[#FFFBEB] dark:bg-[#C08A2E]/15 border-[#D8BB6A] dark:border-[#C08A2E]/45 text-[#92400E] dark:text-[#C08A2E]"
+                  : "bg-[#EFF4F9] dark:bg-[#3F6E9E]/12 border-[#C6D8E6] dark:border-[#3F6E9E]/40 text-[#1F4E79] dark:text-[#9CC0E0]";
               return (
                 <div key={adv.advisory_id} className={`p-3 rounded-[8px] border ${tone}`}>
                   <div className="flex items-center gap-2 text-[12.5px] font-bold">
@@ -787,7 +841,7 @@ export default function CitizenPortalPage() {
                 onClick={() => setTab(item.id)}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-[7px] text-[12px] font-semibold transition-colors cursor-pointer ${
                   active
-                    ? "bg-[var(--teal)] text-[var(--teal-fg)] font-bold"
+                    ? "bg-[var(--accent)] text-[var(--accent-fg)] font-bold"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -812,12 +866,12 @@ export default function CitizenPortalPage() {
                   : forecastCached
                   ? "bg-[#1E293B] text-white border border-amber-400/60"
                   : topZone?.risk_level === "Critical"
-                  ? "bg-[#DC2626] text-white"
+                  ? "bg-[#C0504A] text-white"
                   : topZone?.risk_level === "High"
                   ? "bg-[#D97706] text-white"
                   : topZone?.risk_level === "Moderate"
                   ? "bg-[#B45309] text-white"
-                  : "bg-[#0F766E] text-white";
+                  : "bg-[#1F4E79] text-white";
 
                 const statusLabel = isInitialLoading
                   ? "Checking forecast..."
@@ -898,7 +952,7 @@ export default function CitizenPortalPage() {
               {/* Priority SOS Line CTA Card (Matches Stitch Teal Card) */}
               <div className="rounded-[12px] p-5 bg-[#00685F] dark:bg-[#0D4F49] text-white flex flex-col justify-between space-y-4 shadow-sm">
                 <div className="space-y-2">
-                  <span className="inline-block px-2 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-bold uppercase tracking-wider">
+                  <span className="inline-block px-2 py-0.5 rounded bg-[#C0504A] text-white text-[10px] font-bold uppercase tracking-wider">
                     Priority SOS Line
                   </span>
                   <h2 className="text-[20px] font-bold leading-tight">
@@ -925,7 +979,7 @@ export default function CitizenPortalPage() {
                 <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--text-muted)]">
                   Rapid Emergency Desks
                 </span>
-                <span className="text-[11px] font-semibold text-[var(--teal)]">Telangana emergency numbers · Tap to call</span>
+                <span className="text-[11px] font-semibold text-[var(--accent)]">Telangana emergency numbers · Tap to call</span>
               </div>
               <div className="grid grid-cols-3 gap-2.5">
                 {[
@@ -938,9 +992,9 @@ export default function CitizenPortalPage() {
                     href={`tel:${d.num}`}
                     aria-label={`Call ${d.label} at ${d.num}`}
                     style={{ boxShadow: "var(--card-shadow)" }}
-                    className="block p-3 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-center space-y-1 hover:border-[var(--teal)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--teal)]"
+                    className="block p-3 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-center space-y-1 hover:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                   >
-                    <Phone className="w-4 h-4 mx-auto text-[var(--teal)]" />
+                    <Phone className="w-4 h-4 mx-auto text-[var(--accent)]" />
                     <div className="text-[15px] font-bold text-[var(--text-primary)]">{d.num}</div>
                     <div className="text-[11px] text-[var(--text-muted)]">{d.label}</div>
                   </a>
@@ -959,12 +1013,12 @@ export default function CitizenPortalPage() {
                     Neighborhood Risk Status
                   </h2>
                   {forecastCached && (
-                    <p className="text-[11px] text-[#92400E] dark:text-[#F59E0B] mt-0.5">
+                    <p className="text-[11px] text-[#92400E] dark:text-[#C08A2E] mt-0.5">
                       Live weather temporarily unavailable — showing last available assessment.
                     </p>
                   )}
                 </div>
-                <span className="text-[11px] font-semibold text-[var(--teal)]">
+                <span className="text-[11px] font-semibold text-[var(--accent)]">
                   {riskZones.length > 0
                     ? `${riskZones.length} Assessment Zones`
                     : `${zones.length} Assessment Zones`}
@@ -1018,14 +1072,14 @@ export default function CitizenPortalPage() {
                         type="button"
                         onClick={() => void loadBaseData()}
                         disabled={loadingRisk}
-                        className="px-2.5 py-1 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[11.5px] font-bold text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
+                        className="px-2.5 py-1 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-active)] hover:border-[var(--accent)] text-[11.5px] font-bold text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
                       >
                         {loadingRisk ? "Retrying..." : "Retry"}
                       </button>
                       <button
                         type="button"
                         onClick={() => setTab("report")}
-                        className="px-2.5 py-1 rounded-[6px] bg-[var(--teal)] text-[var(--teal-fg)] text-[11.5px] font-bold cursor-pointer"
+                        className="px-2.5 py-1 rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] text-[11.5px] font-bold cursor-pointer"
                       >
                         Report Emergency
                       </button>
@@ -1075,7 +1129,7 @@ export default function CitizenPortalPage() {
               <button
                 type="button"
                 onClick={() => setTab(user ? "my-incidents" : "track")}
-                className="px-4 py-2 rounded-[8px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] text-[12.5px] font-bold cursor-pointer"
+                className="px-4 py-2 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[12.5px] font-bold cursor-pointer"
               >
                 {user ? "Open My Reports" : "Track by Code"}
               </button>
@@ -1091,10 +1145,10 @@ export default function CitizenPortalPage() {
           >
             <div className="space-y-1 border-b border-[var(--border-hairline)] pb-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="px-2 py-0.5 rounded-[4px] bg-[#DC2626] text-white text-[10px] font-bold uppercase tracking-wider">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[#C0504A] text-white text-[10px] font-bold uppercase tracking-wider">
                   Priority Triage Channel
                 </span>
-                <span className="text-[11px] font-semibold text-[var(--teal)]">
+                <span className="text-[11px] font-semibold text-[var(--accent)]">
                   {user ? "Account Linked" : "Guest Report"}
                 </span>
               </div>
@@ -1107,8 +1161,8 @@ export default function CitizenPortalPage() {
             </div>
 
             {submittedReceipt && (
-              <div className="p-4 rounded-[10px] bg-[#ECFDF5] dark:bg-[#37C98A]/10 border border-[#6EE7B7] dark:border-[#37C98A]/40 space-y-2.5">
-                <div className="flex items-center gap-2 text-[#065F46] dark:text-[#37C98A] font-bold text-[14px]">
+              <div className="p-4 rounded-[10px] bg-[#EFF4F9] dark:bg-[#5B84A8]/10 border border-[#BFD3E3] dark:border-[#5B84A8]/40 space-y-2.5">
+                <div className="flex items-center gap-2 text-[#2C4E6B] dark:text-[#9CC0E0] font-bold text-[14px]">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{t.report.receiptTitle}</span>
                 </div>
@@ -1123,7 +1177,7 @@ export default function CitizenPortalPage() {
                     {t.report.receiptLanguage}: {formatReportLanguageLabel(submittedReceipt.incident.report_language)}
                   </span>
                   {submittedReceipt.incident.voice_audio_path && (
-                    <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--teal)]/40 text-[var(--teal)] font-semibold">
+                    <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--accent)]/40 text-[var(--accent)] font-semibold">
                       {t.report.receiptVoiceAttached}
                     </span>
                   )}
@@ -1132,7 +1186,7 @@ export default function CitizenPortalPage() {
                   <button
                     type="button"
                     onClick={() => setTab("my-incidents")}
-                    className="text-[12.5px] font-bold text-[var(--teal)] underline cursor-pointer"
+                    className="text-[12.5px] font-bold text-[var(--accent)] underline cursor-pointer"
                   >
                     {t.tabs.myReports} →
                   </button>
@@ -1147,7 +1201,7 @@ export default function CitizenPortalPage() {
                       </div>
                       <div className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
                         <div className="text-[var(--text-muted)] text-[10px] uppercase font-bold">{t.report.receiptTrackingCode}</div>
-                        <div className="font-mono font-bold text-[var(--teal)]">
+                        <div className="font-mono font-bold text-[var(--accent)]">
                           {submittedReceipt.incident.tracking_code}
                         </div>
                       </div>
@@ -1155,7 +1209,7 @@ export default function CitizenPortalPage() {
                     <button
                       type="button"
                       onClick={() => setTab("track")}
-                      className="text-[12.5px] font-bold text-[var(--teal)] underline cursor-pointer"
+                      className="text-[12.5px] font-bold text-[var(--accent)] underline cursor-pointer"
                     >
                       {t.report.receiptTrackNow} →
                     </button>
@@ -1165,13 +1219,13 @@ export default function CitizenPortalPage() {
             )}
 
             {submitError && (
-              <div className="p-3 rounded-[8px] bg-[#FEF2F2] dark:bg-[#FF5364]/15 border border-[#FCA5A5] dark:border-[#FF5364]/45 text-[12.5px] text-[#991B1B] dark:text-[#FF8E99]">
+              <div className="p-3 rounded-[8px] bg-[#FEF2F2] dark:bg-[#D9635C]/15 border border-[#DCA8A3] dark:border-[#D9635C]/45 text-[12.5px] text-[#991B1B] dark:text-[#E5A099]">
                 {submitError}
               </div>
             )}
 
             {queuedNotice && (
-              <div className="flex items-start gap-2 p-3 rounded-[8px] bg-[#FFFBEB] dark:bg-[#F59E0B]/15 border border-[#FCD34D] dark:border-[#F59E0B]/45 text-[12.5px] text-[#92400E] dark:text-[#F59E0B]">
+              <div className="flex items-start gap-2 p-3 rounded-[8px] bg-[#FFFBEB] dark:bg-[#C08A2E]/15 border border-[#D8BB6A] dark:border-[#C08A2E]/45 text-[12.5px] text-[#92400E] dark:text-[#C08A2E]">
                 <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{queuedNotice}</span>
               </div>
@@ -1180,13 +1234,13 @@ export default function CitizenPortalPage() {
             {queuedCount > 0 && (
               <div className="flex items-center justify-between gap-2 p-2.5 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)]">
                 <span className="flex items-center gap-1.5">
-                  <WifiOff className="w-3.5 h-3.5 text-[#F59E0B]" />
+                  <WifiOff className="w-3.5 h-3.5 text-[#8A5F1B] dark:text-[#C08A2E]" />
                   <b className="text-[var(--text-primary)]">{queuedCount}</b> report{queuedCount > 1 ? "s" : ""} queued on this device
                 </span>
                 <button
                   type="button"
                   onClick={() => void flushQueue()}
-                  className="px-2.5 py-1 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-active)] hover:border-[var(--teal)] text-[var(--text-primary)] font-semibold text-[11px] cursor-pointer"
+                  className="px-2.5 py-1 rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border-active)] hover:border-[var(--accent)] text-[var(--text-primary)] font-semibold text-[11px] cursor-pointer"
                 >
                   Retry now
                 </button>
@@ -1260,7 +1314,7 @@ export default function CitizenPortalPage() {
                           disabled={locatingGps}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border border-[var(--border-active)] bg-[var(--bg-panel)] hover:bg-[var(--bg-card-hover)] text-[11.5px] font-bold text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
                         >
-                          <LocateFixed className="w-3.5 h-3.5 text-[var(--teal)]" />
+                          <LocateFixed className="w-3.5 h-3.5 text-[var(--accent)]" />
                           {locatingGps ? t.report.locating : t.report.useCurrentLocation}
                         </button>
                         {hasPin && (
@@ -1304,18 +1358,52 @@ export default function CitizenPortalPage() {
                 );
               })()}
 
-              {/* 1. Emergency Type Selector Cards */}
+              {/* Report type: emergency vs civic restoration */}
+              <div className="space-y-2">
+                <span className="text-[12px] font-bold text-[var(--text-primary)]">
+                  {reportTypeCopy.label}
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["emergency", "civic"] as const).map((type) => {
+                    const active = reportType === type;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => {
+                          setReportType(type);
+                          setCategory(type === "civic" ? CIVIC_CATEGORIES[0].id : EMERGENCY_CATEGORIES[0].id);
+                        }}
+                        className={`p-3 rounded-[10px] border text-left transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[var(--bg-elevated)] border-[var(--accent)]"
+                            : "bg-[var(--bg-panel)] border-[var(--border-hairline)] hover:border-[var(--border-active)]"
+                        }`}
+                      >
+                        <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                          {type === "emergency" ? reportTypeCopy.emergency : reportTypeCopy.civic}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                          {type === "emergency" ? reportTypeCopy.emergencyHint : reportTypeCopy.civicHint}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Category Selector Cards */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-bold text-[var(--text-primary)]">
                     {t.report.step1Category}
                   </span>
-                  <span className="text-[10.5px] font-bold uppercase text-[var(--teal)]">
+                  <span className="text-[10.5px] font-bold uppercase text-[var(--accent)]">
                     {t.report.selectOne}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {CATEGORIES.map((c) => {
+                  {categoryOptions.map((c) => {
                     const active = category === c.id;
                     return (
                       <button
@@ -1324,7 +1412,7 @@ export default function CitizenPortalPage() {
                         onClick={() => setCategory(c.id)}
                         className={`p-3 rounded-[10px] border text-left transition-all cursor-pointer ${
                           active
-                            ? "bg-[var(--bg-elevated)] border-[var(--teal)] ring-1 ring-[var(--teal)]/30"
+                            ? "bg-[var(--bg-elevated)] border-[var(--accent)] ring-1 ring-[var(--accent)]/30"
                             : "bg-[var(--bg-panel)] border-[var(--border-hairline)] hover:border-[var(--border-active)]"
                         }`}
                       >
@@ -1335,7 +1423,7 @@ export default function CitizenPortalPage() {
                           <span
                             className={`w-4 h-4 rounded-full border flex items-center justify-center text-[10px] ${
                               active
-                                ? "bg-[var(--teal)] border-[var(--teal)] text-[var(--teal-fg)]"
+                                ? "bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]"
                                 : "border-[var(--border-active)]"
                             }`}
                           >
@@ -1388,14 +1476,14 @@ export default function CitizenPortalPage() {
                   <div className="text-[13px] font-bold text-[var(--text-primary)]">
                     {t.report.step2Urgency}
                   </div>
-                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--teal)]">{t.report.selectOne}</span>
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--accent)]">{t.report.selectOne}</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {([
-                    { key: "Critical", color: "#FF5364", hint: "Life-threatening" },
-                    { key: "High", color: "#FF9B48", hint: "Serious, urgent" },
-                    { key: "Medium", color: "#E8C45A", hint: "Needs attention" },
-                    { key: "Low", color: "#37C98A", hint: "Minor / advisory" },
+                    { key: "Critical", color: "#D9635C", hint: "Life-threatening" },
+                    { key: "High", color: "#D08A4A", hint: "Serious, urgent" },
+                    { key: "Medium", color: "#C3A855", hint: "Needs attention" },
+                    { key: "Low", color: "#5B84A8", hint: "Minor / advisory" },
                   ] as const).map((u) => {
                     const active = reportedUrgency === u.key;
                     return (
@@ -1420,10 +1508,10 @@ export default function CitizenPortalPage() {
                   })}
                 </div>
                 {reportedUrgency === "Critical" && (
-                  <div className="flex items-start gap-2 p-2.5 rounded-[8px] bg-[#FF5364]/10 border border-[#FF5364]/40">
-                    <AlertTriangle className="w-4 h-4 text-[#FF5364] shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 p-2.5 rounded-[8px] bg-[#D9635C]/10 border border-[#D9635C]/40">
+                    <AlertTriangle className="w-4 h-4 text-[#9E2F2A] dark:text-[#E58A84] shrink-0 mt-0.5" />
                     <p className="text-[11.5px] text-[var(--text-secondary)] leading-snug">
-                      <b className="text-[#FF5364]">Considering everyone&apos;s safety, choose Critical only for genuine
+                      <b className="text-[#9E2F2A] dark:text-[#E58A84]">Considering everyone&apos;s safety, choose Critical only for genuine
                       life-threatening emergencies</b> (people trapped, rapidly rising water, or a medical crisis).
                       Reserving it for real emergencies helps responders reach those truly in danger first.
                     </p>
@@ -1457,7 +1545,7 @@ export default function CitizenPortalPage() {
                       type="button"
                       disabled={requestingMic}
                       onClick={() => void handleStartRecording()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] text-[12px] font-bold cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[12px] font-bold cursor-pointer disabled:opacity-60"
                     >
                       <Mic className="w-4 h-4" />
                       {requestingMic ? "..." : t.report.voiceStart}
@@ -1468,7 +1556,7 @@ export default function CitizenPortalPage() {
                     <button
                       type="button"
                       onClick={handleStopRecording}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[12px] font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#C0504A] hover:bg-[#B91C1C] text-white text-[12px] font-bold cursor-pointer"
                     >
                       <Square className="w-3.5 h-3.5 fill-current" />
                       {t.report.voiceStop} ({recordingSeconds}s / 60s)
@@ -1488,14 +1576,14 @@ export default function CitizenPortalPage() {
                 </div>
 
                 {voiceError && (
-                  <div className="p-2.5 rounded-[6px] bg-[#FEF2F2] dark:bg-[#FF5364]/15 border border-[#FCA5A5] dark:border-[#FF5364]/45 text-[12px] text-[#991B1B] dark:text-[#FF8E99]">
+                  <div className="p-2.5 rounded-[6px] bg-[#FEF2F2] dark:bg-[#D9635C]/15 border border-[#DCA8A3] dark:border-[#D9635C]/45 text-[12px] text-[#991B1B] dark:text-[#E5A099]">
                     {voiceError}
                   </div>
                 )}
 
                 {voicePreviewUrl && (
                   <div className="space-y-1.5 pt-1">
-                    <div className="text-[11.5px] font-semibold text-[#065F46] dark:text-[#37C98A]">
+                    <div className="text-[11.5px] font-semibold text-[#2C4E6B] dark:text-[#9CC0E0]">
                       {t.report.voiceReady} ({voiceDurationSec}s)
                     </div>
                     <audio controls src={voicePreviewUrl} className="w-full h-9" />
@@ -1516,19 +1604,19 @@ export default function CitizenPortalPage() {
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                     <a
                       href="tel:108"
-                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--accent)] hover:border-[var(--accent)]"
                     >
                       108 Ambulance
                     </a>
                     <a
                       href="tel:101"
-                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--accent)] hover:border-[var(--accent)]"
                     >
                       101 Fire
                     </a>
                     <a
                       href="tel:100"
-                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--accent)] hover:border-[var(--accent)]"
                     >
                       100 Police
                     </a>
@@ -1556,7 +1644,7 @@ export default function CitizenPortalPage() {
                               }
                               className={`px-2.5 py-1 rounded-[6px] text-[11px] font-bold border cursor-pointer ${
                                 ans === opt
-                                  ? "bg-[var(--teal)] text-[var(--teal-fg)] border-[var(--teal)]"
+                                  ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
                                   : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
                               }`}
                             >
@@ -1609,8 +1697,8 @@ export default function CitizenPortalPage() {
                 <span className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">
                   {t.report.step6Photo}
                 </span>
-                <label className="flex items-center gap-2 px-3 py-2.5 rounded-[8px] bg-[var(--bg-elevated)] border border-dashed border-[var(--border-active)] cursor-pointer text-[12.5px] text-[var(--text-secondary)] hover:border-[var(--teal)]">
-                  <Camera className="w-4 h-4 text-[var(--teal)]" />
+                <label className="flex items-center gap-2 px-3 py-2.5 rounded-[8px] bg-[var(--bg-elevated)] border border-dashed border-[var(--border-active)] cursor-pointer text-[12.5px] text-[var(--text-secondary)] hover:border-[var(--accent)]">
+                  <Camera className="w-4 h-4 text-[var(--accent)]" />
                   <span>{photoDataUrl ? "Photo attached (click to replace)" : t.report.photoChoose}</span>
                   <input
                     type="file"
@@ -1632,7 +1720,7 @@ export default function CitizenPortalPage() {
               <button
                 type="submit"
                 disabled={submitting || isRecording}
-                className="w-full py-3 rounded-[8px] bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[13.5px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full py-3 rounded-[8px] bg-[#C0504A] hover:bg-[#B91C1C] text-white text-[13.5px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? t.report.submittingBtn : t.report.submitBtn}
               </button>
@@ -1654,7 +1742,7 @@ export default function CitizenPortalPage() {
                 <button
                   type="button"
                   onClick={() => void loadMyIncidents()}
-                  className="text-[12px] text-[var(--teal)] font-semibold cursor-pointer"
+                  className="text-[12px] text-[var(--accent)] font-semibold cursor-pointer"
                 >
                   Auto-Syncing (4s) · Refresh
                 </button>
@@ -1670,7 +1758,7 @@ export default function CitizenPortalPage() {
                 <div className="flex justify-center gap-2">
                   <Link
                     href="/login"
-                    className="px-4 py-2 rounded-[6px] bg-[var(--teal)] text-[var(--teal-fg)] text-[12px] font-bold"
+                    className="px-4 py-2 rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] text-[12px] font-bold"
                   >
                     Sign In
                   </Link>
@@ -1705,13 +1793,13 @@ export default function CitizenPortalPage() {
                               {inc.incident_id}
                             </span>
                             {inc.tracking_code && (
-                              <span className="font-mono text-[11.5px] text-[var(--teal)] font-semibold">
+                              <span className="font-mono text-[11.5px] text-[var(--accent)] font-semibold">
                                 {inc.tracking_code}
                               </span>
                             )}
                           </div>
                           <div className="text-[12px] text-[var(--text-secondary)] flex items-center gap-1 mt-0.5">
-                            <MapPin className="w-3.5 h-3.5 text-[var(--teal)]" />
+                            <MapPin className="w-3.5 h-3.5 text-[var(--accent)]" />
                             <span>
                               {inc.zone_id} {inc.location_text ? `· ${inc.location_text}` : ""}
                             </span>
@@ -1737,7 +1825,7 @@ export default function CitizenPortalPage() {
                           {formatReportLanguageLabel(inc.report_language)}
                         </span>
                         {inc.voice_audio_path && (
-                          <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--teal)]/40 text-[var(--teal)] font-semibold">
+                          <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--accent)]/40 text-[var(--accent)] font-semibold">
                             {t.myReports.voiceAttached}
                           </span>
                         )}
@@ -1825,14 +1913,14 @@ export default function CitizenPortalPage() {
               <button
                 type="submit"
                 disabled={trackingLoading}
-                className="py-2.5 px-4 rounded-[8px] bg-[var(--teal)] text-[var(--teal-fg)] text-[13px] font-bold cursor-pointer"
+                className="py-2.5 px-4 rounded-[8px] bg-[var(--accent)] text-[var(--accent-fg)] text-[13px] font-bold cursor-pointer"
               >
                 {trackingLoading ? t.track.searching : t.track.trackBtn}
               </button>
             </form>
 
             {trackError && (
-              <div className="p-3 rounded-[8px] bg-[#FEF2F2] dark:bg-[#FF5364]/15 border border-[#FCA5A5] dark:border-[#FF5364]/45 text-[12px] text-[#991B1B] dark:text-[#FF8E99]">
+              <div className="p-3 rounded-[8px] bg-[#FEF2F2] dark:bg-[#D9635C]/15 border border-[#DCA8A3] dark:border-[#D9635C]/45 text-[12px] text-[#991B1B] dark:text-[#E5A099]">
                 {trackError}
               </div>
             )}
@@ -1875,7 +1963,7 @@ export default function CitizenPortalPage() {
                   {trackResult.timeline.map((u) => (
                     <div key={u.update_id} className="text-[12px] flex justify-between gap-2">
                       <div>
-                        <span className="font-bold text-[var(--teal)]">{u.new_status}</span>
+                        <span className="font-bold text-[var(--accent)]">{u.new_status}</span>
                         <span className="text-[var(--text-secondary)]"> — {u.note}</span>
                       </div>
                       <span className="text-[var(--text-muted)] font-mono text-[11px] shrink-0">
@@ -1930,7 +2018,7 @@ export default function CitizenPortalPage() {
               type="button"
               onClick={() => setTab(item.id)}
               className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-[6px] text-[10px] font-semibold ${
-                active ? "text-[var(--teal)] font-bold" : "text-[var(--text-muted)]"
+                active ? "text-[var(--accent)] font-bold" : "text-[var(--text-muted)]"
               }`}
             >
               <Icon className="w-4 h-4" />
