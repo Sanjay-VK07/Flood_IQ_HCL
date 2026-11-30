@@ -1,7 +1,7 @@
 {
   "model_type": "ensemble_rf_xgb (Calibrated Random Forest + Calibrated XGBoost Soft Voting)",
   "task": "Zone-level flood event probability estimation (0.0\u20131.0) and risk categorization (Low, Moderate, High, Critical)",
-  "trained_at": "2026-11-30T16:58:32.180652+00:00",
+  "trained_at": "2026-11-30T18:44:25.772681+00:00",
   "feature_columns": [
     "rainfall_1h",
     "rainfall_3h",
@@ -27,19 +27,19 @@
     "class_imbalance_ratio": "1:26.8"
   },
   "metrics": {
-    "accuracy": 0.9962,
-    "precision_at_0.5": 1.0,
+    "accuracy": 0.9959,
+    "precision_at_0.5": 0.9697,
     "recall_at_0.5": 0.7033,
-    "f1_at_0.5": 0.8258,
-    "roc_auc": 0.9783,
-    "pr_auc": 0.8081,
+    "f1_at_0.5": 0.8153,
+    "roc_auc": 0.9812,
+    "pr_auc": 0.8101,
     "brier_score": 0.0057,
-    "false_alarm_rate": 0.0,
+    "false_alarm_rate": 0.0003,
     "recall_at_precision_80": 0.7473,
     "confusion_matrix": {
       "true_positive": 64,
-      "false_positive": 0,
-      "true_negative": 6986,
+      "false_positive": 2,
+      "true_negative": 6984,
       "false_negative": 27
     },
     "evaluation": "chronological_holdout_event_grouped",
@@ -59,43 +59,43 @@
   "shap_feature_importance": [
     {
       "feature": "soil_moisture",
-      "mean_abs_shap": 3.3159,
+      "mean_abs_shap": 3.2894,
       "rank": 1,
       "domain_description": "Surface volumetric soil moisture (ground saturation)"
     },
     {
       "feature": "rainfall_24h",
-      "mean_abs_shap": 0.8946,
+      "mean_abs_shap": 0.9042,
       "rank": 2,
       "domain_description": "24h cumulative rainfall (primary inundation volume)"
     },
     {
       "feature": "rainfall_72h",
-      "mean_abs_shap": 0.6225,
+      "mean_abs_shap": 0.5886,
       "rank": 3,
       "domain_description": "72h antecedent rainfall (catchment saturation)"
     },
     {
-      "feature": "rainfall_6h",
-      "mean_abs_shap": 0.0842,
-      "rank": 4,
-      "domain_description": "6h rainfall accumulation (flash flood trigger)"
-    },
-    {
       "feature": "elevation_m",
-      "mean_abs_shap": 0.0676,
-      "rank": 5,
+      "mean_abs_shap": 0.084,
+      "rank": 4,
       "domain_description": "SRTM zone terrain elevation (pooling tendency)"
     },
     {
       "feature": "rainfall_1h",
-      "mean_abs_shap": 0.0567,
-      "rank": 6,
+      "mean_abs_shap": 0.0697,
+      "rank": 5,
       "domain_description": "1h peak rainfall rate"
     },
     {
+      "feature": "rainfall_6h",
+      "mean_abs_shap": 0.0692,
+      "rank": 6,
+      "domain_description": "6h rainfall accumulation (flash flood trigger)"
+    },
+    {
       "feature": "rainfall_3h",
-      "mean_abs_shap": 0.0295,
+      "mean_abs_shap": 0.0316,
       "rank": 7,
       "domain_description": "3h rainfall burst intensity"
     }
