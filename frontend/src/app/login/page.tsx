@@ -190,7 +190,7 @@ export default function LoginPage() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => handleSelectRole(role.key)}
-                      className={`h-8 px-2 rounded-[6px] text-[11.5px] font-semibold transition-colors cursor-pointer truncate ${
+                      className={`min-h-8 py-1 px-1.5 rounded-[6px] text-[11px] font-semibold leading-tight transition-colors cursor-pointer ${
                         active
                           ? "bg-[var(--bg-panel)] text-[var(--teal)] border border-[var(--teal)]/60 shadow-xs"
                           : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"

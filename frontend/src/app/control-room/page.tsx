@@ -394,7 +394,7 @@ function ControlRoomInner() {
                     </div>
                   </div>
 
-                  <div className="p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[#D9E3F2] leading-relaxed space-y-1.5">
+                  <div className="p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] leading-relaxed space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-[10.5px]">
                       <span className="uppercase font-bold text-[var(--text-muted)]">Citizen Report</span>
                       <span className="px-1.5 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[var(--teal)] font-semibold">
@@ -475,7 +475,7 @@ function ControlRoomInner() {
                         <th className="py-1.5 font-semibold text-right">Contribution</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1E384D]/60 text-[#D9E3F2]">
+                    <tbody className="divide-y divide-[var(--border-hairline)] text-[var(--text-primary)]">
                       {[
                         ["Severity (S, 30%)", detail.priority_breakdown.factors.severity],
                         ["Stranded / Trapped (T, 25%)", detail.priority_breakdown.factors.stranded],
@@ -506,7 +506,7 @@ function ControlRoomInner() {
               <span className="text-[11px] text-[var(--text-muted)]">Operator sign-off required</span>
             </div>
 
-            <div className="p-2.5 rounded-[4px] bg-[#FF5364]/10 border border-[#FF5364]/35 text-[11px] text-[#FFB3BA]">
+            <div className="p-2.5 rounded-[4px] bg-[#FEF2F2] dark:bg-[#FF5364]/10 border border-[#FCA5A5] dark:border-[#FF5364]/35 text-[11px] text-[#991B1B] dark:text-[#FFB3BA]">
               <b>MANUAL OPERATOR DISPATCH MANDATORY</b> &mdash; Autonomous deployment is disabled. Team locations are illustrative demo data.
             </div>
 

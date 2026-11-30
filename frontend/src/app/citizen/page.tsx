@@ -593,7 +593,7 @@ export default function CitizenPortalPage() {
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-24 md:pb-12">
       {/* Stitch Citizen Header */}
       <header className="sticky top-0 z-30 bg-[var(--bg-rail)]/95 backdrop-blur border-b border-[var(--border-hairline)] px-4 py-3">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-[8px] bg-[var(--teal)] text-[var(--teal-fg)] flex items-center justify-center shrink-0">
               <Waves className="w-4 h-4" />
@@ -603,11 +603,11 @@ export default function CitizenPortalPage() {
                 <span className="text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
                   FloodIQ
                 </span>
-                <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)] text-[10px] font-bold uppercase">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--teal)] text-[10px] font-bold uppercase whitespace-nowrap">
                   {t.portalTitle}
                 </span>
               </div>
-              <p className="text-[11px] text-[var(--text-muted)] truncate">
+              <p className="hidden sm:block text-[11px] text-[var(--text-muted)] truncate">
                 {user
                   ? `${user.full_name} · ${t.portalSubtitle}`
                   : t.auth.guestNote}
@@ -686,11 +686,13 @@ export default function CitizenPortalPage() {
                   : "bg-[#10B981]"
               }`}
             />
-            <span className="truncate">
-              {!liveForecastAvailable
+            <span className="whitespace-normal sm:truncate">
+              {loadingRisk && riskZones.length === 0
+                ? "Checking live flood risk assessment..."
+                : !liveForecastAvailable
                 ? "Live weather temporarily unavailable — emergency reporting & tracking remain active"
                 : forecastCached
-                ? "Live weather temporarily unavailable — showing last available assessment"
+                ? `Live weather temporarily unavailable — showing last available assessment${forecastFetchedAt ? ` (updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC)` : ""}`
                 : highRiskCount > 0
                 ? `FLOOD RISK ADVISORY: ${highRiskCount} OF ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT HIGH/CRITICAL RISK`
                 : `FLOOD RISK ADVISORY: ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT LOW/MODERATE RISK`}
@@ -756,7 +758,10 @@ export default function CitizenPortalPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Zone Flood Advisory Card (separated by risk level / cached / unavailable state) */}
               {(() => {
-                const cardStyle = !liveForecastAvailable
+                const isInitialLoading = loadingRisk && riskZones.length === 0;
+                const cardStyle = isInitialLoading
+                  ? "bg-[#1E293B] text-white border border-slate-600"
+                  : !liveForecastAvailable
                   ? "bg-[#1E293B] text-white border border-slate-600"
                   : forecastCached
                   ? "bg-[#1E293B] text-white border border-amber-400/60"
@@ -768,7 +773,9 @@ export default function CitizenPortalPage() {
                   ? "bg-[#B45309] text-white"
                   : "bg-[#0F766E] text-white";
 
-                const statusLabel = !liveForecastAvailable
+                const statusLabel = isInitialLoading
+                  ? "Checking forecast..."
+                  : !liveForecastAvailable
                   ? "No live assessment available"
                   : forecastCached
                   ? "Cached Assessment"
@@ -784,22 +791,27 @@ export default function CitizenPortalPage() {
                       <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
                       <div>
                         <h1 className="text-[18px] font-bold leading-snug">
-                          {topZone
+                          {isInitialLoading
+                            ? "Loading Hyderabad flood assessment"
+                            : topZone
                             ? `${topZone.zone_name}: ${topZone.risk_level} Flood Risk`
-                            : liveForecastAvailable
-                            ? "Hyderabad Urban Flood Monitoring"
                             : "Live weather temporarily unavailable"}
                         </h1>
                         <p className="text-[12.5px] text-white/90 mt-1">
-                          {topZone ? (
+                          {isInitialLoading ? (
+                            "Fetching latest Open-Meteo rainfall forecast for all 5 assessment zones..."
+                          ) : topZone ? (
                             forecastCached ? (
                               <>
                                 Live weather temporarily unavailable — showing last available assessment (
                                 {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast
-                                {forecastFetchedAt ? `, fetched ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC` : ""}).
+                                {forecastFetchedAt ? `, last updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC` : ""}).
                               </>
                             ) : (
-                              `Estimated risk index is ${topZone.risk_score}/100 under ${topZone.rainfall_mm} mm 24h forecast rainfall.`
+                              <>
+                                Estimated risk index is {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast rainfall
+                                {forecastFetchedAt ? ` (last updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC)` : ""}.
+                              </>
                             )
                           ) : (
                             "Live forecast updates could not be retrieved right now. Emergency reporting, safety guidance, and incident tracking remain active."

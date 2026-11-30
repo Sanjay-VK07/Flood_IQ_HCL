@@ -1,0 +1,983 @@
+{
+  "status": "PRELIMINARY \u2014 ALL 100 LABELS MARKED 'needs human review' IN CSV; DO NOT TREAT AS FINAL",
+  "csv_path": "data/triage_eval_100_needs_review.csv",
+  "total_reports": 100,
+  "rule_based_eval": {
+    "llm_requested": false,
+    "llm_responses_ok": 0,
+    "rule_based_fallback_used": 100,
+    "flagged_for_human_review_never_auto_dismissed": 12,
+    "per_class_category_metrics": {
+      "Water Rescue": {
+        "precision": 1.0,
+        "recall": 0.5714,
+        "f1": 0.7273,
+        "support": 28
+      },
+      "Road Blockage": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 16
+      },
+      "Infrastructure Damage": {
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.6667,
+        "support": 12
+      },
+      "Flooded Building": {
+        "precision": 0.8,
+        "recall": 1.0,
+        "f1": 0.8889,
+        "support": 16
+      },
+      "Medical Emergency": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 12
+      },
+      "Other": {
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571,
+        "support": 16
+      }
+    },
+    "confusion_matrix_labels": [
+      "Water Rescue",
+      "Road Blockage",
+      "Infrastructure Damage",
+      "Flooded Building",
+      "Medical Emergency",
+      "Other"
+    ],
+    "confusion_matrix": [
+      [
+        16,
+        0,
+        12,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        16,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        12,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        16,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        12,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        4,
+        0,
+        12
+      ]
+    ],
+    "duplicate_detection": {
+      "tp": 1,
+      "fp": 75,
+      "tn": 23,
+      "fn": 1,
+      "errors": [
+        {
+          "id": "R002",
+          "type": "false_negative"
+        },
+        {
+          "id": "R026",
+          "type": "false_positive",
+          "matched": "R001"
+        },
+        {
+          "id": "R027",
+          "type": "false_positive",
+          "matched": "R002"
+        },
+        {
+          "id": "R028",
+          "type": "false_positive",
+          "matched": "R003"
+        },
+        {
+          "id": "R029",
+          "type": "false_positive",
+          "matched": "R004"
+        },
+        {
+          "id": "R030",
+          "type": "false_positive",
+          "matched": "R005"
+        },
+        {
+          "id": "R031",
+          "type": "false_positive",
+          "matched": "R006"
+        },
+        {
+          "id": "R032",
+          "type": "false_positive",
+          "matched": "R007"
+        },
+        {
+          "id": "R033",
+          "type": "false_positive",
+          "matched": "R008"
+        },
+        {
+          "id": "R034",
+          "type": "false_positive",
+          "matched": "R009"
+        },
+        {
+          "id": "R035",
+          "type": "false_positive",
+          "matched": "R010"
+        },
+        {
+          "id": "R036",
+          "type": "false_positive",
+          "matched": "R011"
+        },
+        {
+          "id": "R037",
+          "type": "false_positive",
+          "matched": "R012"
+        },
+        {
+          "id": "R038",
+          "type": "false_positive",
+          "matched": "R013"
+        },
+        {
+          "id": "R039",
+          "type": "false_positive",
+          "matched": "R014"
+        },
+        {
+          "id": "R040",
+          "type": "false_positive",
+          "matched": "R015"
+        },
+        {
+          "id": "R041",
+          "type": "false_positive",
+          "matched": "R036"
+        },
+        {
+          "id": "R042",
+          "type": "false_positive",
+          "matched": "R017"
+        },
+        {
+          "id": "R043",
+          "type": "false_positive",
+          "matched": "R018"
+        },
+        {
+          "id": "R044",
+          "type": "false_positive",
+          "matched": "R019"
+        },
+        {
+          "id": "R045",
+          "type": "false_positive",
+          "matched": "R020"
+        },
+        {
+          "id": "R046",
+          "type": "false_positive",
+          "matched": "R021"
+        },
+        {
+          "id": "R047",
+          "type": "false_positive",
+          "matched": "R022"
+        },
+        {
+          "id": "R048",
+          "type": "false_positive",
+          "matched": "R023"
+        },
+        {
+          "id": "R049",
+          "type": "false_positive",
+          "matched": "R024"
+        },
+        {
+          "id": "R050",
+          "type": "false_positive",
+          "matched": "R025"
+        },
+        {
+          "id": "R051",
+          "type": "false_positive",
+          "matched": "R026"
+        },
+        {
+          "id": "R052",
+          "type": "false_positive",
+          "matched": "R027"
+        },
+        {
+          "id": "R053",
+          "type": "false_positive",
+          "matched": "R028"
+        },
+        {
+          "id": "R054",
+          "type": "false_positive",
+          "matched": "R029"
+        },
+        {
+          "id": "R055",
+          "type": "false_positive",
+          "matched": "R030"
+        },
+        {
+          "id": "R056",
+          "type": "false_positive",
+          "matched": "R031"
+        },
+        {
+          "id": "R057",
+          "type": "false_positive",
+          "matched": "R032"
+        },
+        {
+          "id": "R058",
+          "type": "false_positive",
+          "matched": "R033"
+        },
+        {
+          "id": "R059",
+          "type": "false_positive",
+          "matched": "R034"
+        },
+        {
+          "id": "R060",
+          "type": "false_positive",
+          "matched": "R035"
+        },
+        {
+          "id": "R061",
+          "type": "false_positive",
+          "matched": "R036"
+        },
+        {
+          "id": "R062",
+          "type": "false_positive",
+          "matched": "R037"
+        },
+        {
+          "id": "R063",
+          "type": "false_positive",
+          "matched": "R038"
+        },
+        {
+          "id": "R064",
+          "type": "false_positive",
+          "matched": "R039"
+        },
+        {
+          "id": "R065",
+          "type": "false_positive",
+          "matched": "R040"
+        },
+        {
+          "id": "R066",
+          "type": "false_positive",
+          "matched": "R041"
+        },
+        {
+          "id": "R067",
+          "type": "false_positive",
+          "matched": "R042"
+        },
+        {
+          "id": "R068",
+          "type": "false_positive",
+          "matched": "R043"
+        },
+        {
+          "id": "R069",
+          "type": "false_positive",
+          "matched": "R044"
+        },
+        {
+          "id": "R070",
+          "type": "false_positive",
+          "matched": "R045"
+        },
+        {
+          "id": "R071",
+          "type": "false_positive",
+          "matched": "R046"
+        },
+        {
+          "id": "R072",
+          "type": "false_positive",
+          "matched": "R047"
+        },
+        {
+          "id": "R073",
+          "type": "false_positive",
+          "matched": "R048"
+        },
+        {
+          "id": "R074",
+          "type": "false_positive",
+          "matched": "R049"
+        },
+        {
+          "id": "R075",
+          "type": "false_positive",
+          "matched": "R050"
+        },
+        {
+          "id": "R076",
+          "type": "false_positive",
+          "matched": "R026"
+        },
+        {
+          "id": "R077",
+          "type": "false_positive",
+          "matched": "R027"
+        },
+        {
+          "id": "R078",
+          "type": "false_positive",
+          "matched": "R028"
+        },
+        {
+          "id": "R079",
+          "type": "false_positive",
+          "matched": "R029"
+        },
+        {
+          "id": "R080",
+          "type": "false_positive",
+          "matched": "R030"
+        },
+        {
+          "id": "R081",
+          "type": "false_positive",
+          "matched": "R031"
+        },
+        {
+          "id": "R082",
+          "type": "false_positive",
+          "matched": "R032"
+        },
+        {
+          "id": "R083",
+          "type": "false_positive",
+          "matched": "R033"
+        },
+        {
+          "id": "R084",
+          "type": "false_positive",
+          "matched": "R034"
+        },
+        {
+          "id": "R085",
+          "type": "false_positive",
+          "matched": "R035"
+        },
+        {
+          "id": "R086",
+          "type": "false_positive",
+          "matched": "R036"
+        },
+        {
+          "id": "R087",
+          "type": "false_positive",
+          "matched": "R037"
+        },
+        {
+          "id": "R088",
+          "type": "false_positive",
+          "matched": "R038"
+        },
+        {
+          "id": "R089",
+          "type": "false_positive",
+          "matched": "R039"
+        },
+        {
+          "id": "R090",
+          "type": "false_positive",
+          "matched": "R040"
+        },
+        {
+          "id": "R091",
+          "type": "false_positive",
+          "matched": "R041"
+        },
+        {
+          "id": "R092",
+          "type": "false_positive",
+          "matched": "R042"
+        },
+        {
+          "id": "R093",
+          "type": "false_positive",
+          "matched": "R043"
+        },
+        {
+          "id": "R094",
+          "type": "false_positive",
+          "matched": "R044"
+        },
+        {
+          "id": "R095",
+          "type": "false_positive",
+          "matched": "R045"
+        },
+        {
+          "id": "R096",
+          "type": "false_positive",
+          "matched": "R046"
+        },
+        {
+          "id": "R097",
+          "type": "false_positive",
+          "matched": "R047"
+        },
+        {
+          "id": "R098",
+          "type": "false_positive",
+          "matched": "R048"
+        },
+        {
+          "id": "R099",
+          "type": "false_positive",
+          "matched": "R049"
+        },
+        {
+          "id": "R100",
+          "type": "false_positive",
+          "matched": "R050"
+        }
+      ]
+    }
+  },
+  "llm_eval": {
+    "llm_requested": true,
+    "llm_responses_ok": 10,
+    "rule_based_fallback_used": 90,
+    "flagged_for_human_review_never_auto_dismissed": 13,
+    "per_class_category_metrics": {
+      "Water Rescue": {
+        "precision": 1.0,
+        "recall": 0.6071,
+        "f1": 0.7556,
+        "support": 28
+      },
+      "Road Blockage": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 16
+      },
+      "Infrastructure Damage": {
+        "precision": 0.5217,
+        "recall": 1.0,
+        "f1": 0.6857,
+        "support": 12
+      },
+      "Flooded Building": {
+        "precision": 0.8421,
+        "recall": 1.0,
+        "f1": 0.9143,
+        "support": 16
+      },
+      "Medical Emergency": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 12
+      },
+      "Other": {
+        "precision": 1.0,
+        "recall": 0.8125,
+        "f1": 0.8966,
+        "support": 16
+      }
+    },
+    "confusion_matrix_labels": [
+      "Water Rescue",
+      "Road Blockage",
+      "Infrastructure Damage",
+      "Flooded Building",
+      "Medical Emergency",
+      "Other"
+    ],
+    "confusion_matrix": [
+      [
+        17,
+        0,
+        11,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        16,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        12,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        16,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        12,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        3,
+        0,
+        13
+      ]
+    ],
+    "duplicate_detection": {
+      "tp": 1,
+      "fp": 75,
+      "tn": 23,
+      "fn": 1,
+      "errors": [
+        {
+          "id": "R002",
+          "type": "false_negative"
+        },
+        {
+          "id": "R026",
+          "type": "false_positive",
+          "matched": "R001"
+        },
+        {
+          "id": "R027",
+          "type": "false_positive",
+          "matched": "R002"
+        },
+        {
+          "id": "R028",
+          "type": "false_positive",
+          "matched": "R003"
+        },
+        {
+          "id": "R029",
+          "type": "false_positive",
+          "matched": "R004"
+        },
+        {
+          "id": "R030",
+          "type": "false_positive",
+          "matched": "R005"
+        },
+        {
+          "id": "R031",
+          "type": "false_positive",
+          "matched": "R006"
+        },
+        {
+          "id": "R032",
+          "type": "false_positive",
+          "matched": "R007"
+        },
+        {
+          "id": "R033",
+          "type": "false_positive",
+          "matched": "R008"
+        },
+        {
+          "id": "R034",
+          "type": "false_positive",
+          "matched": "R009"
+        },
+        {
+          "id": "R035",
+          "type": "false_positive",
+          "matched": "R010"
+        },
+        {
+          "id": "R036",
+          "type": "false_positive",
+          "matched": "R011"
+        },
+        {
+          "id": "R037",
+          "type": "false_positive",
+          "matched": "R012"
+        },
+        {
+          "id": "R038",
+          "type": "false_positive",
+          "matched": "R013"
+        },
+        {
+          "id": "R039",
+          "type": "false_positive",
+          "matched": "R014"
+        },
+        {
+          "id": "R040",
+          "type": "false_positive",
+          "matched": "R015"
+        },
+        {
+          "id": "R041",
+          "type": "false_positive",
+          "matched": "R036"
+        },
+        {
+          "id": "R042",
+          "type": "false_positive",
+          "matched": "R017"
+        },
+        {
+          "id": "R043",
+          "type": "false_positive",
+          "matched": "R018"
+        },
+        {
+          "id": "R044",
+          "type": "false_positive",
+          "matched": "R019"
+        },
+        {
+          "id": "R045",
+          "type": "false_positive",
+          "matched": "R020"
+        },
+        {
+          "id": "R046",
+          "type": "false_positive",
+          "matched": "R021"
+        },
+        {
+          "id": "R047",
+          "type": "false_positive",
+          "matched": "R022"
+        },
+        {
+          "id": "R048",
+          "type": "false_positive",
+          "matched": "R023"
+        },
+        {
+          "id": "R049",
+          "type": "false_positive",
+          "matched": "R024"
+        },
+        {
+          "id": "R050",
+          "type": "false_positive",
+          "matched": "R025"
+        },
+        {
+          "id": "R051",
+          "type": "false_positive",
+          "matched": "R026"
+        },
+        {
+          "id": "R052",
+          "type": "false_positive",
+          "matched": "R027"
+        },
+        {
+          "id": "R053",
+          "type": "false_positive",
+          "matched": "R028"
+        },
+        {
+          "id": "R054",
+          "type": "false_positive",
+          "matched": "R029"
+        },
+        {
+          "id": "R055",
+          "type": "false_positive",
+          "matched": "R030"
+        },
+        {
+          "id": "R056",
+          "type": "false_positive",
+          "matched": "R031"
+        },
+        {
+          "id": "R057",
+          "type": "false_positive",
+          "matched": "R032"
+        },
+        {
+          "id": "R058",
+          "type": "false_positive",
+          "matched": "R033"
+        },
+        {
+          "id": "R059",
+          "type": "false_positive",
+          "matched": "R034"
+        },
+        {
+          "id": "R060",
+          "type": "false_positive",
+          "matched": "R035"
+        },
+        {
+          "id": "R061",
+          "type": "false_positive",
+          "matched": "R036"
+        },
+        {
+          "id": "R062",
+          "type": "false_positive",
+          "matched": "R037"
+        },
+        {
+          "id": "R063",
+          "type": "false_positive",
+          "matched": "R038"
+        },
+        {
+          "id": "R064",
+          "type": "false_positive",
+          "matched": "R039"
+        },
+        {
+          "id": "R065",
+          "type": "false_positive",
+          "matched": "R040"
+        },
+        {
+          "id": "R066",
+          "type": "false_positive",
+          "matched": "R041"
+        },
+        {
+          "id": "R067",
+          "type": "false_positive",
+          "matched": "R042"
+        },
+        {
+          "id": "R068",
+          "type": "false_positive",
+          "matched": "R043"
+        },
+        {
+          "id": "R069",
+          "type": "false_positive",
+          "matched": "R044"
+        },
+        {
+          "id": "R070",
+          "type": "false_positive",
+          "matched": "R045"
+        },
+        {
+          "id": "R071",
+          "type": "false_positive",
+          "matched": "R046"
+        },
+        {
+          "id": "R072",
+          "type": "false_positive",
+          "matched": "R047"
+        },
+        {
+          "id": "R073",
+          "type": "false_positive",
+          "matched": "R048"
+        },
+        {
+          "id": "R074",
+          "type": "false_positive",
+          "matched": "R049"
+        },
+        {
+          "id": "R075",
+          "type": "false_positive",
+          "matched": "R050"
+        },
+        {
+          "id": "R076",
+          "type": "false_positive",
+          "matched": "R026"
+        },
+        {
+          "id": "R077",
+          "type": "false_positive",
+          "matched": "R027"
+        },
+        {
+          "id": "R078",
+          "type": "false_positive",
+          "matched": "R028"
+        },
+        {
+          "id": "R079",
+          "type": "false_positive",
+          "matched": "R029"
+        },
+        {
+          "id": "R080",
+          "type": "false_positive",
+          "matched": "R030"
+        },
+        {
+          "id": "R081",
+          "type": "false_positive",
+          "matched": "R031"
+        },
+        {
+          "id": "R082",
+          "type": "false_positive",
+          "matched": "R032"
+        },
+        {
+          "id": "R083",
+          "type": "false_positive",
+          "matched": "R033"
+        },
+        {
+          "id": "R084",
+          "type": "false_positive",
+          "matched": "R034"
+        },
+        {
+          "id": "R085",
+          "type": "false_positive",
+          "matched": "R035"
+        },
+        {
+          "id": "R086",
+          "type": "false_positive",
+          "matched": "R036"
+        },
+        {
+          "id": "R087",
+          "type": "false_positive",
+          "matched": "R037"
+        },
+        {
+          "id": "R088",
+          "type": "false_positive",
+          "matched": "R038"
+        },
+        {
+          "id": "R089",
+          "type": "false_positive",
+          "matched": "R039"
+        },
+        {
+          "id": "R090",
+          "type": "false_positive",
+          "matched": "R040"
+        },
+        {
+          "id": "R091",
+          "type": "false_positive",
+          "matched": "R041"
+        },
+        {
+          "id": "R092",
+          "type": "false_positive",
+          "matched": "R042"
+        },
+        {
+          "id": "R093",
+          "type": "false_positive",
+          "matched": "R043"
+        },
+        {
+          "id": "R094",
+          "type": "false_positive",
+          "matched": "R044"
+        },
+        {
+          "id": "R095",
+          "type": "false_positive",
+          "matched": "R045"
+        },
+        {
+          "id": "R096",
+          "type": "false_positive",
+          "matched": "R046"
+        },
+        {
+          "id": "R097",
+          "type": "false_positive",
+          "matched": "R047"
+        },
+        {
+          "id": "R098",
+          "type": "false_positive",
+          "matched": "R048"
+        },
+        {
+          "id": "R099",
+          "type": "false_positive",
+          "matched": "R049"
+        },
+        {
+          "id": "R100",
+          "type": "false_positive",
+          "matched": "R050"
+        }
+      ]
+    }
+  }
+}

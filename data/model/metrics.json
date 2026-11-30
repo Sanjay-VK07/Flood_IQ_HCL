@@ -1,0 +1,213 @@
+{
+  "selected_model": "random_forest",
+  "calibration": "sigmoid (Platt scaling, 3-fold CV)",
+  "selection_criterion": "PR-AUC (Average Precision), tie-break Recall@Precision>=0.80",
+  "beats_baselines": {
+    "beats_rainfall_threshold_pr_auc": true,
+    "beats_rule_engine_pr_auc": true
+  },
+  "dataset": {
+    "path": "data/floodiq_training_dataset.csv",
+    "total_labeled_rows": 20557,
+    "train_rows": 13480,
+    "train_positives": 485,
+    "test_rows": 7077,
+    "test_positives": 91,
+    "base_rate_test": 0.01286,
+    "split_cutoff_date": "2020-01-01",
+    "train_date_range": "1985-06-27 to 2019-12-31",
+    "test_date_range": "2020-01-01 to 2025-10-31",
+    "event_overlap_count": 0
+  },
+  "baselines": {
+    "rainfall_threshold_50mm": {
+      "roc_auc": 0.8895,
+      "pr_auc": 0.795,
+      "brier_score": 0.0083,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 0.2198,
+      "f1_at_0.5": 0.3604,
+      "recall_at_precision_80": 0.7802,
+      "false_alarm_rate": 0.0,
+      "confusion_matrix": {
+        "true_positive": 20,
+        "false_positive": 0,
+        "true_negative": 6986,
+        "false_negative": 71
+      }
+    },
+    "rule_based_engine": {
+      "roc_auc": 0.8895,
+      "pr_auc": 0.795,
+      "brier_score": 0.0943,
+      "precision_at_0.5": 1.0,
+      "recall_at_0.5": 0.1429,
+      "f1_at_0.5": 0.25,
+      "recall_at_precision_80": 0.7802,
+      "false_alarm_rate": 0.0,
+      "confusion_matrix": {
+        "true_positive": 13,
+        "false_positive": 0,
+        "true_negative": 6986,
+        "false_negative": 78
+      }
+    }
+  },
+  "candidates": {
+    "logistic_regression": {
+      "calibrated": {
+        "roc_auc": 0.948,
+        "pr_auc": 0.7673,
+        "brier_score": 0.0051,
+        "precision_at_0.5": 1.0,
+        "recall_at_0.5": 0.5824,
+        "f1_at_0.5": 0.7361,
+        "recall_at_precision_80": 0.6703,
+        "false_alarm_rate": 0.0,
+        "confusion_matrix": {
+          "true_positive": 53,
+          "false_positive": 0,
+          "true_negative": 6986,
+          "false_negative": 38
+        }
+      },
+      "uncalibrated_brier": 0.0609
+    },
+    "random_forest": {
+      "calibrated": {
+        "roc_auc": 0.945,
+        "pr_auc": 0.8055,
+        "brier_score": 0.0063,
+        "precision_at_0.5": 1.0,
+        "recall_at_0.5": 0.6154,
+        "f1_at_0.5": 0.7619,
+        "recall_at_precision_80": 0.7802,
+        "false_alarm_rate": 0.0,
+        "confusion_matrix": {
+          "true_positive": 56,
+          "false_positive": 0,
+          "true_negative": 6986,
+          "false_negative": 35
+        }
+      },
+      "uncalibrated_brier": 0.0259
+    },
+    "hist_gradient_boosting": {
+      "calibrated": {
+        "roc_auc": 0.8802,
+        "pr_auc": 0.7709,
+        "brier_score": 0.0148,
+        "precision_at_0.5": 1.0,
+        "recall_at_0.5": 0.6593,
+        "f1_at_0.5": 0.7947,
+        "recall_at_precision_80": 0.7473,
+        "false_alarm_rate": 0.0,
+        "confusion_matrix": {
+          "true_positive": 60,
+          "false_positive": 0,
+          "true_negative": 6986,
+          "false_negative": 31
+        }
+      },
+      "uncalibrated_brier": 0.0347
+    }
+  },
+  "selected_model_per_zone_test": {
+    "begumpet": {
+      "rows": 1420,
+      "positives": 10,
+      "tp": 2,
+      "fp": 0,
+      "tn": 1410,
+      "fn": 8,
+      "false_alarm_rate": 0.0
+    },
+    "khairatabad": {
+      "rows": 1400,
+      "positives": 10,
+      "tp": 3,
+      "fp": 0,
+      "tn": 1390,
+      "fn": 7,
+      "false_alarm_rate": 0.0
+    },
+    "ameerpet": {
+      "rows": 1410,
+      "positives": 10,
+      "tp": 4,
+      "fp": 0,
+      "tn": 1400,
+      "fn": 6,
+      "false_alarm_rate": 0.0
+    },
+    "kukatpally": {
+      "rows": 1406,
+      "positives": 10,
+      "tp": 4,
+      "fp": 0,
+      "tn": 1396,
+      "fn": 6,
+      "false_alarm_rate": 0.0
+    },
+    "musi_riverfront": {
+      "rows": 1400,
+      "positives": 10,
+      "tp": 4,
+      "fp": 0,
+      "tn": 1390,
+      "fn": 6,
+      "false_alarm_rate": 0.0
+    },
+    "other_india_events": {
+      "rows": 41,
+      "positives": 41,
+      "tp": 39,
+      "fp": 0,
+      "tn": 0,
+      "fn": 2,
+      "false_alarm_rate": 0.0
+    }
+  },
+  "backtest_october_2020_hyderabad": [
+    {
+      "date": "2020-10-16",
+      "location_id": "ameerpet",
+      "rainfall_24h_mm": 1.9,
+      "actual_flood_event": 1,
+      "rule_index": 30.5,
+      "model_probability": 0.0879
+    },
+    {
+      "date": "2020-10-16",
+      "location_id": "begumpet",
+      "rainfall_24h_mm": 1.5,
+      "actual_flood_event": 1,
+      "rule_index": 30.4,
+      "model_probability": 0.0161
+    },
+    {
+      "date": "2020-10-16",
+      "location_id": "khairatabad",
+      "rainfall_24h_mm": 1.4,
+      "actual_flood_event": 1,
+      "rule_index": 30.4,
+      "model_probability": 0.0173
+    },
+    {
+      "date": "2020-10-16",
+      "location_id": "kukatpally",
+      "rainfall_24h_mm": 2.3,
+      "actual_flood_event": 1,
+      "rule_index": 30.6,
+      "model_probability": 0.5165
+    },
+    {
+      "date": "2020-10-16",
+      "location_id": "musi_riverfront",
+      "rainfall_24h_mm": 1.4,
+      "actual_flood_event": 1,
+      "rule_index": 30.4,
+      "model_probability": 0.315
+    }
+  ]
+}
