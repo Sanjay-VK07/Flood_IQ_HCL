@@ -2,12 +2,12 @@
 
 import React from "react";
 
-// Citizen-facing response stages, mapped from the backend incident status.
 const STAGES = [
   { key: "Received", match: ["New", "Triaged"] },
   { key: "Under Review", match: ["In Review"] },
   { key: "Team Assigned", match: ["Team Assigned"] },
   { key: "Acknowledged", match: ["Acknowledged"] },
+  { key: "En Route", match: ["En Route"] },
   { key: "On-Scene", match: ["In Progress"] },
   { key: "Resolved", match: ["Resolved"] },
 ];
@@ -17,10 +17,6 @@ function currentIndex(status: string): number {
   return i < 0 ? 0 : i;
 }
 
-/**
- * Compact horizontal progress tracker for a citizen's incident. Reflects the REAL
- * workflow status/timeline (no fabricated location or ETA).
- */
 export default function StatusStepper({ status }: { status: string }) {
   const cur = currentIndex(status);
   return (
@@ -28,7 +24,8 @@ export default function StatusStepper({ status }: { status: string }) {
       {STAGES.map((s, i) => {
         const done = i < cur;
         const active = i === cur;
-        const color = done || active ? "#3F6E9E" : "var(--border-active)";
+        const dotColor = done ? "#15965B" : active ? "#F5C928" : "var(--border-active)";
+        const fillColor = done ? "#15965B" : active ? "#F5C928" : "transparent";
         return (
           <React.Fragment key={s.key}>
             <div className="flex flex-col items-center shrink-0" style={{ minWidth: 0 }}>
@@ -37,9 +34,9 @@ export default function StatusStepper({ status }: { status: string }) {
                 style={{
                   width: active ? 14 : 10,
                   height: active ? 14 : 10,
-                  background: done || active ? "#3F6E9E" : "transparent",
-                  border: `2px solid ${color}`,
-                  boxShadow: active ? "0 0 0 3px rgba(33,199,183,0.25)" : "none",
+                  background: fillColor,
+                  border: `2px solid ${dotColor}`,
+                  boxShadow: active ? "0 0 0 3px rgba(245, 201, 40, 0.28)" : "none",
                 }}
               />
               <span
@@ -52,7 +49,7 @@ export default function StatusStepper({ status }: { status: string }) {
             {i < STAGES.length - 1 && (
               <div
                 className="flex-1 h-[2px] mb-4"
-                style={{ background: i < cur ? "#3F6E9E" : "var(--border-hairline)" }}
+                style={{ background: i < cur ? "#15965B" : "var(--border-hairline)" }}
               />
             )}
           </React.Fragment>

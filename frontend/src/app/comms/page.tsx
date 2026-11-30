@@ -365,7 +365,7 @@ export default function FieldCommsPage() {
                   type="button"
                   onClick={() => void deliver()}
                   disabled={busy}
-                  className="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-[4px] bg-[#3F6E9E] text-[#09131D] text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-[6px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-bold disabled:opacity-50 cursor-pointer"
                 >
                   <Send className="w-3 h-3" /> Deliver
                 </button>
@@ -378,8 +378,8 @@ export default function FieldCommsPage() {
           )}
 
           {receipt && (
-            <div className="p-2.5 rounded-[4px] bg-[#5B84A8]/15 border border-[#5B84A8]/40 text-[11.5px] space-y-1">
-              <div className="font-bold text-[#2C4E6B] dark:text-[#8FB0C9]">
+            <div className="p-3 rounded-[10px] bg-[#E8F5EE] dark:bg-[#15965B]/15 border border-[#A5D9BE] dark:border-[#15965B]/45 text-[11.5px] space-y-1">
+              <div className="font-bold text-[#0E683E] dark:text-[#5FD397]">
                 {receipt.duplicate ? "Duplicate packet ignored" : "Forwarded to the control room"}
               </div>
               {receipt.incidentId && (

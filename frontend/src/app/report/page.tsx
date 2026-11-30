@@ -274,12 +274,12 @@ export default function CitizenReportingPage() {
                       width: `${Math.min(100, Math.max(0, result.incident.priority_score))}%`,
                       backgroundColor:
                         result.incident.priority_score >= 75
-                          ? "#D9635C"
+                          ? "#C93B32"
                           : result.incident.priority_score >= 50
-                          ? "#D08A4A"
+                          ? "#D97706"
                           : result.incident.priority_score >= 30
-                          ? "#C3A855"
-                          : "#5B84A8",
+                          ? "#F5C928"
+                          : "#15965B",
                     }}
                   />
                 </div>

@@ -13,9 +13,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "FloodIQ Disaster Management Platform",
+  title: "HyQ · Hyderabad Urban Flood Intelligence & Emergency Response",
   description:
-    "AI-Assisted Urban Flood Intelligence & Emergency Response Coordination for Citizens, Municipal Authorities, and Emergency Response Teams",
+    "HyQ Hyderabad — AI-Assisted Urban Flood Intelligence & Emergency Response Coordination for Citizens, Municipal Authorities, and Response Teams",
 };
 
 const THEME_INIT_SCRIPT = `

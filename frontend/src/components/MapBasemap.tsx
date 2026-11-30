@@ -37,7 +37,11 @@ export function BasemapSwitch({
   onChange: (mode: BasemapMode) => void;
 }) {
   return (
-    <div className="flex gap-1.5" role="group" aria-label="Map basemap">
+    <div
+      className="flex gap-1 p-1 rounded-[8px] bg-[#123D2B]/90 border border-[#2B5E45] shadow-sm"
+      role="group"
+      aria-label="Map basemap"
+    >
       {BASEMAP_OPTIONS.map((option) => (
         <button
           key={option.id}
@@ -45,10 +49,10 @@ export function BasemapSwitch({
           onClick={() => onChange(option.id)}
           aria-pressed={value === option.id}
           title={option.hint}
-          className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-bold border transition-colors cursor-pointer ${
+          className={`px-2.5 py-1 rounded-[6px] text-[10.5px] font-bold transition-colors cursor-pointer ${
             value === option.id
-              ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
-              : "bg-[#0D1C28]/90 text-[#F0F5F8] border-[#24465F] hover:border-[var(--accent)]"
+              ? "bg-[#F5C928] text-[#111A17]"
+              : "text-[#E8F1E7] hover:bg-[#1A523B]"
           }`}
         >
           {option.label}
@@ -58,7 +62,6 @@ export function BasemapSwitch({
   );
 }
 
-/** Extra wrapper class so dark mode does not invert photographic basemaps. */
 export function basemapClass(mode: BasemapMode) {
   return mode === "schematic" ? "" : "fiq-map-imagery";
 }

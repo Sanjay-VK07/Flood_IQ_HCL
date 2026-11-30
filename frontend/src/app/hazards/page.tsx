@@ -24,19 +24,19 @@ const HAZARD_META: Record<
   flood: {
     label: "Urban Flood",
     icon: Waves,
-    accent: "#6B97BF",
+    accent: "#15965B",
     focus: "Rainfall + drainage + terrain exposure across the 5 pilot zones.",
   },
   heatwave: {
     label: "Heatwave",
     icon: Flame,
-    accent: "#D08A4A",
+    accent: "#D97706",
     focus: "Heat index from live temperature and humidity, peak over the next 48 hours.",
   },
   earthquake: {
     label: "Earthquake",
     icon: Activity,
-    accent: "#D9635C",
+    accent: "#C93B32",
     focus: "USGS M2.5+ events in the last 7 days, distance-attenuated shaking per zone.",
   },
 };
@@ -315,12 +315,12 @@ export default function HazardsPage() {
                               style={{
                                 backgroundColor:
                                   z.hazards[k].level === "Critical"
-                                    ? "#D9635C"
+                                    ? "#C93B32"
                                     : z.hazards[k].level === "High"
-                                    ? "#D08A4A"
+                                    ? "#D97706"
                                     : z.hazards[k].level === "Moderate"
-                                    ? "#C3A855"
-                                    : "#5B84A8",
+                                    ? "#F5C928"
+                                    : "#15965B",
                               }}
                             />
                             <span className="text-[var(--text-primary)]">{z.hazards[k].score.toFixed(0)}</span>
@@ -485,8 +485,8 @@ export default function HazardsPage() {
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-2.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
-              <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#2C4E6B] dark:text-[#8FB0C9] mb-1">Do</div>
+            <div className="p-2.5 rounded-[8px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#0E683E] dark:text-[#5FD397] mb-1">Do</div>
               <ul className="space-y-1 text-[11.5px] text-[var(--text-secondary)]">
                 {(guidance?.do || []).map((item, i) => (
                   <li key={i}>&bull; {item}</li>

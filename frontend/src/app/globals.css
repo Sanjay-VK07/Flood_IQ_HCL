@@ -2,54 +2,62 @@
 @import "leaflet/dist/leaflet.css";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Light Mode — Stitch "Urban Resilience Intelligence" (WCAG AA contrast-verified) */
+/* HyQ Hyderabad — Light Mode (Forest Green, Emerald, Golden Yellow, Off-White) */
 :root {
-  --bg-canvas: #f8f9ff;
-  --bg-rail: #ffffff;
+  --bg-canvas: #f7f8f4;
+  --bg-rail: #123d2b;
+  --bg-topbar: #ffffff;
   --bg-panel: #ffffff;
-  --bg-elevated: #eff4ff;
+  --bg-elevated: #e8f1e7;
+  --bg-card-hover: #dcead9;
   --bg-input: #ffffff;
-  --border-hairline: #cbd5e1;
-  --border-active: #94a3b8;
-  --accent: #1f4e79;
-  --accent-hover: #163a5a;
+  --border-hairline: #d4e1d2;
+  --border-active: #a3bfa0;
+  --accent: #15965b;
+  --accent-hover: #117a49;
   --accent-fg: #ffffff;
-  --blue: #1d4ed8;
-  --critical: #9e2f2a;
-  --high: #9a5a1f;
-  --moderate: #7a6420;
-  --low: #33546f;
-  --text-primary: #0b1c30;
-  --text-secondary: #334155;
-  --text-muted: #475569;
-  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --forest: #123d2b;
+  --gold: #f5c928;
+  --blue: #15965b;
+  --critical: #c93b32;
+  --high: #d97706;
+  --moderate: #a97a07;
+  --low: #15965b;
+  --text-primary: #111a17;
+  --text-secondary: #374a40;
+  --text-muted: #5a6e62;
+  --card-shadow: 0 1px 3px rgba(18, 61, 43, 0.06), 0 1px 2px rgba(18, 61, 43, 0.04);
 }
 
-/* Dark Mode — Tactical Operations (WCAG AA contrast-verified) */
+/* HyQ Hyderabad — Dark Mode (Charcoal & Forest Green with Golden Yellow accents) */
 :root[data-theme="dark"] {
-  --bg-canvas: #09131d;
-  --bg-rail: #0d1c28;
-  --bg-panel: #122431;
-  --bg-elevated: #192f3d;
-  --bg-input: #09131d;
-  --border-hairline: #1e384d;
-  --border-active: #2c5473;
-  --accent: #7ca6cf;
-  --accent-hover: #90b6da;
-  --accent-fg: #0b1520;
-  --blue: #8ab4d8;
-  --critical: #e58a84;
-  --high: #dda05f;
-  --moderate: #cdb46b;
-  --low: #8fb0c9;
-  --text-primary: #f0f5f8;
-  --text-secondary: #b2c2ce;
-  --text-muted: #8aa0b0;
-  --card-shadow: none;
+  --bg-canvas: #111a17;
+  --bg-rail: #0d291d;
+  --bg-topbar: #15241e;
+  --bg-panel: #172a22;
+  --bg-elevated: #1e372c;
+  --bg-card-hover: #254437;
+  --bg-input: #101b16;
+  --border-hairline: #27483a;
+  --border-active: #396954;
+  --accent: #1ab36e;
+  --accent-hover: #24c77d;
+  --accent-fg: #081810;
+  --forest: #123d2b;
+  --gold: #f5c928;
+  --blue: #1ab36e;
+  --critical: #e87068;
+  --high: #f0a352;
+  --moderate: #f5c928;
+  --low: #5fd397;
+  --text-primary: #f2f6f3;
+  --text-secondary: #bdd0c5;
+  --text-muted: #8aa395;
+  --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 
 *:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
 
@@ -61,49 +69,45 @@ body {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-/* Leaflet map container — adapts to light and dark themes */
+/* Leaflet map container — adapts cleanly to HyQ light and dark themes */
 .fiq-dark-map .leaflet-container {
-  background: var(--bg-canvas) !important;
+  background: var(--bg-elevated) !important;
   font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 :root[data-theme="dark"] .fiq-dark-map .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(94%) saturate(65%);
+  filter: invert(100%) hue-rotate(155deg) brightness(86%) contrast(94%) saturate(75%);
 }
 
 :root[data-theme="dark"] .fiq-dark-map .leaflet-control-attribution {
-  background: rgba(9, 19, 29, 0.8) !important;
-  color: #91a5b3 !important;
+  background: rgba(17, 26, 23, 0.85) !important;
+  color: #9bb3a6 !important;
   font-size: 10px !important;
 }
 
-/* Photographic basemaps keep their own colours in dark mode (never inverted).
-   The dimming is applied per tile image rather than to the tile pane: a filter
-   on the pane creates a compositing layer that renders blank when two tile
-   layers (imagery + hillshade relief) overlap. */
 :root[data-theme="dark"] .fiq-dark-map.fiq-map-imagery .leaflet-tile {
-  filter: saturate(92%) brightness(80%);
+  filter: saturate(92%) brightness(82%);
 }
 
 :root[data-theme="dark"] .fiq-dark-map .leaflet-control-attribution a {
-  color: var(--accent) !important;
+  color: var(--gold) !important;
 }
 
 .fiq-dark-map .leaflet-control-attribution {
   font-size: 10px !important;
+  background: rgba(247, 248, 244, 0.88) !important;
+  color: #374a40 !important;
 }
 
-/* Permanent zone name labels on the offline schematic map. The chip stays
-   dark in both themes, so its text is fixed light rather than theme-derived. */
 .fiq-dark-map .leaflet-tooltip.fiq-zone-label {
-  background: rgba(13, 28, 40, 0.82);
-  border: 1px solid var(--border-active);
-  color: #eaf1f7;
+  background: rgba(18, 61, 43, 0.92);
+  border: 1px solid #2d6a4f;
+  color: #f7f8f4;
   font-size: 10.5px;
   font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 4px;
-  box-shadow: none;
+  padding: 2px 7px;
+  border-radius: 5px;
+  box-shadow: 0 2px 6px rgba(17, 26, 23, 0.18);
   white-space: nowrap;
 }
 .fiq-dark-map .leaflet-tooltip.fiq-zone-label::before {
@@ -119,9 +123,6 @@ body {
   background: var(--bg-canvas);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border-hairline);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
   background: var(--border-active);
+  border-radius: 3px;
 }

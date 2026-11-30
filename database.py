@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS incidents (
 
     -- Workflow
     status              TEXT NOT NULL DEFAULT 'New'
-        CHECK(status IN ('New', 'Triaged', 'In Review', 'Team Assigned', 'Acknowledged', 'In Progress', 'Resolved')),
+        CHECK(status IN ('New', 'Triaged', 'In Review', 'Team Assigned', 'Acknowledged', 'En Route', 'In Progress', 'Resolved')),
     assigned_team_id    TEXT DEFAULT NULL REFERENCES response_teams(team_id),
 
     -- Multi-role ownership & guest tracking
@@ -112,9 +112,14 @@ CREATE TABLE IF NOT EXISTS incidents (
     photo_data_url      TEXT DEFAULT NULL,
     client_report_id    TEXT DEFAULT NULL,
 
-    -- Timestamps
+    -- Timestamps & mission lifecycle milestones
     created_at          TEXT NOT NULL,
     updated_at          TEXT NOT NULL,
+    acknowledged_at     TEXT DEFAULT NULL,
+    en_route_at         TEXT DEFAULT NULL,
+    on_scene_at         TEXT DEFAULT NULL,
+    resolved_at         TEXT DEFAULT NULL,
+    resolution_note     TEXT DEFAULT NULL,
     latitude            REAL DEFAULT NULL,
     longitude           REAL DEFAULT NULL,
     report_language     TEXT NOT NULL DEFAULT 'en' CHECK(report_language IN ('en', 'hi', 'te')),
@@ -138,13 +143,15 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS incident_updates (
-    update_id       TEXT PRIMARY KEY,
-    incident_id     TEXT NOT NULL REFERENCES incidents(incident_id),
-    old_status      TEXT,
-    new_status      TEXT,
+    update_id        TEXT PRIMARY KEY,
+    incident_id      TEXT NOT NULL REFERENCES incidents(incident_id),
+    old_status       TEXT,
+    new_status       TEXT,
     assigned_team_id TEXT DEFAULT NULL,
-    note            TEXT DEFAULT '',
-    updated_at      TEXT NOT NULL
+    note             TEXT DEFAULT '',
+    update_type      TEXT NOT NULL DEFAULT 'status_change',
+    client_update_id TEXT DEFAULT NULL,
+    updated_at       TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS advisories (
@@ -232,7 +239,22 @@ def _hash_password_pbkdf2(password: str) -> str:
 
 
 def _migrate_schema(conn: sqlite3.Connection) -> None:
-    """Safely upgrade existing incidents table if missing multi-role columns or Acknowledged status."""
+    """Safely upgrade existing tables if missing multi-role, voice, or mission lifecycle columns/statuses."""
+    # Ensure incident_updates has additive lifecycle columns even when incidents doesn't rebuild.
+    updates_row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='incident_updates'"
+    ).fetchone()
+    if updates_row:
+        update_cols = {r[1] for r in conn.execute("PRAGMA table_info(incident_updates)").fetchall()}
+        if "update_type" not in update_cols:
+            conn.execute(
+                "ALTER TABLE incident_updates ADD COLUMN update_type TEXT NOT NULL DEFAULT 'status_change'"
+            )
+        if "client_update_id" not in update_cols:
+            conn.execute(
+                "ALTER TABLE incident_updates ADD COLUMN client_update_id TEXT DEFAULT NULL"
+            )
+
     row = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='incidents'"
     ).fetchone()
@@ -240,13 +262,14 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
         return
     table_sql = row[0] or ""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(incidents)").fetchall()}
-    # Rebuild when multi-role columns or the Acknowledged status are missing, or when
+    # Rebuild when multi-role columns or Acknowledged/En Route statuses are missing, or when
     # the stale no-op triage_mode CHECK (which listed 'ai'/'fallback' and NULL in the
     # IN list) is still present and needs tightening to the real written values.
     stale_triage_check = "'ai'" in table_sql or "'fallback'" in table_sql
     needs_rebuild = (
         ("created_by_user_id" not in cols)
         or ("'Acknowledged'" not in table_sql)
+        or ("'En Route'" not in table_sql)
         or stale_triage_check
     )
     if not needs_rebuild:
@@ -262,6 +285,16 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             )
         if "client_report_id" not in cols:
             conn.execute("ALTER TABLE incidents ADD COLUMN client_report_id TEXT DEFAULT NULL")
+        if "acknowledged_at" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN acknowledged_at TEXT DEFAULT NULL")
+        if "en_route_at" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN en_route_at TEXT DEFAULT NULL")
+        if "on_scene_at" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN on_scene_at TEXT DEFAULT NULL")
+        if "resolved_at" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN resolved_at TEXT DEFAULT NULL")
+        if "resolution_note" not in cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN resolution_note TEXT DEFAULT NULL")
         if "latitude" not in cols:
             conn.execute("ALTER TABLE incidents ADD COLUMN latitude REAL DEFAULT NULL")
         if "longitude" not in cols:
@@ -312,7 +345,7 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             priority_score      REAL DEFAULT 0,
             operator_priority   REAL DEFAULT NULL,
             status              TEXT NOT NULL DEFAULT 'New'
-                CHECK(status IN ('New', 'Triaged', 'In Review', 'Team Assigned', 'Acknowledged', 'In Progress', 'Resolved')),
+                CHECK(status IN ('New', 'Triaged', 'In Review', 'Team Assigned', 'Acknowledged', 'En Route', 'In Progress', 'Resolved')),
             assigned_team_id    TEXT DEFAULT NULL REFERENCES response_teams(team_id),
             created_by_user_id  TEXT DEFAULT NULL,
             reporter_type       TEXT NOT NULL DEFAULT 'guest' CHECK(reporter_type IN ('authenticated', 'guest', 'seeded')),
@@ -320,34 +353,79 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
             photo_data_url      TEXT DEFAULT NULL,
             client_report_id    TEXT DEFAULT NULL,
             created_at          TEXT NOT NULL,
-            updated_at          TEXT NOT NULL
+            updated_at          TEXT NOT NULL,
+            acknowledged_at     TEXT DEFAULT NULL,
+            en_route_at         TEXT DEFAULT NULL,
+            on_scene_at         TEXT DEFAULT NULL,
+            resolved_at         TEXT DEFAULT NULL,
+            resolution_note     TEXT DEFAULT NULL,
+            latitude            REAL DEFAULT NULL,
+            longitude           REAL DEFAULT NULL,
+            report_language     TEXT NOT NULL DEFAULT 'en' CHECK(report_language IN ('en', 'hi', 'te')),
+            voice_audio_path    TEXT DEFAULT NULL,
+            voice_audio_mime    TEXT DEFAULT NULL,
+            voice_duration_sec  REAL DEFAULT NULL,
+            voice_size_bytes    INTEGER DEFAULT NULL,
+            voice_transcript    TEXT DEFAULT NULL,
+            voice_transcript_status TEXT DEFAULT NULL,
+            voice_transcript_confidence REAL DEFAULT NULL
         )"""
     )
-    conn.execute(
-        """INSERT INTO incidents_new (
-               incident_id, zone_id, description, location_text, reported_category,
-               request_type,
-               people_affected, ai_category, ai_urgency, vulnerable_flag,
-               vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
-               ai_rationale, triage_mode, priority_score, operator_priority,
-               status, assigned_team_id, reporter_type, created_at, updated_at
-           )
-           SELECT
-               incident_id, zone_id, description, location_text, reported_category,
-               'emergency',
-               people_affected, ai_category, ai_urgency, vulnerable_flag,
-               vulnerable_group, stranded, unable_to_evacuate, immediate_hazard,
-               ai_rationale,
-               CASE
-                   WHEN triage_mode IN ('groq', 'rule_based', 'seeded') THEN triage_mode
-                   WHEN triage_mode = 'ai' THEN 'groq'
-                   WHEN triage_mode = 'fallback' THEN 'rule_based'
-                   ELSE NULL
-               END,
-               priority_score, operator_priority,
-               status, assigned_team_id, 'seeded', created_at, updated_at
-           FROM incidents"""
+    triage_expr = (
+        "CASE "
+        "WHEN triage_mode IN ('groq', 'rule_based', 'seeded') THEN triage_mode "
+        "WHEN triage_mode = 'ai' THEN 'groq' "
+        "WHEN triage_mode = 'fallback' THEN 'rule_based' "
+        "ELSE NULL END"
     )
+    copy_cols = [
+        ("incident_id", "incident_id"),
+        ("zone_id", "zone_id"),
+        ("description", "description"),
+        ("location_text", "location_text"),
+        ("reported_category", "reported_category"),
+        ("request_type", "request_type" if "request_type" in cols else "'emergency'"),
+        ("reported_urgency", "reported_urgency" if "reported_urgency" in cols else "NULL"),
+        ("people_affected", "people_affected"),
+        ("ai_category", "ai_category"),
+        ("ai_urgency", "ai_urgency"),
+        ("vulnerable_flag", "vulnerable_flag"),
+        ("vulnerable_group", "vulnerable_group"),
+        ("stranded", "stranded"),
+        ("unable_to_evacuate", "unable_to_evacuate"),
+        ("immediate_hazard", "immediate_hazard"),
+        ("ai_rationale", "ai_rationale"),
+        ("triage_mode", triage_expr),
+        ("priority_score", "priority_score"),
+        ("operator_priority", "operator_priority"),
+        ("status", "status"),
+        ("assigned_team_id", "assigned_team_id"),
+        ("created_by_user_id", "created_by_user_id" if "created_by_user_id" in cols else "NULL"),
+        ("reporter_type", "reporter_type" if "reporter_type" in cols else "'seeded'"),
+        ("tracking_code", "tracking_code" if "tracking_code" in cols else "NULL"),
+        ("photo_data_url", "photo_data_url" if "photo_data_url" in cols else "NULL"),
+        ("client_report_id", "client_report_id" if "client_report_id" in cols else "NULL"),
+        ("created_at", "created_at"),
+        ("updated_at", "updated_at"),
+        ("acknowledged_at", "acknowledged_at" if "acknowledged_at" in cols else "NULL"),
+        ("en_route_at", "en_route_at" if "en_route_at" in cols else "NULL"),
+        ("on_scene_at", "on_scene_at" if "on_scene_at" in cols else "NULL"),
+        ("resolved_at", "resolved_at" if "resolved_at" in cols else "NULL"),
+        ("resolution_note", "resolution_note" if "resolution_note" in cols else "NULL"),
+        ("latitude", "latitude" if "latitude" in cols else "NULL"),
+        ("longitude", "longitude" if "longitude" in cols else "NULL"),
+        ("report_language", "report_language" if "report_language" in cols else "'en'"),
+        ("voice_audio_path", "voice_audio_path" if "voice_audio_path" in cols else "NULL"),
+        ("voice_audio_mime", "voice_audio_mime" if "voice_audio_mime" in cols else "NULL"),
+        ("voice_duration_sec", "voice_duration_sec" if "voice_duration_sec" in cols else "NULL"),
+        ("voice_size_bytes", "voice_size_bytes" if "voice_size_bytes" in cols else "NULL"),
+        ("voice_transcript", "voice_transcript" if "voice_transcript" in cols else "NULL"),
+        ("voice_transcript_status", "voice_transcript_status" if "voice_transcript_status" in cols else "NULL"),
+        ("voice_transcript_confidence", "voice_transcript_confidence" if "voice_transcript_confidence" in cols else "NULL"),
+    ]
+    dest_list = ", ".join(dest for dest, _ in copy_cols)
+    src_list = ", ".join(src for _, src in copy_cols)
+    conn.execute(f"INSERT INTO incidents_new ({dest_list}) SELECT {src_list} FROM incidents")
     conn.execute("DROP TABLE incidents")
     conn.execute("ALTER TABLE incidents_new RENAME TO incidents")
     conn.execute("PRAGMA foreign_keys = ON")
@@ -363,10 +441,14 @@ def init_db(db_path: str | None = None) -> None:
     try:
         conn.executescript(_SCHEMA_SQL)
         _migrate_schema(conn)
-        # Idempotency for offline-queued reports: dedupe on client_report_id.
+        # Idempotency for offline-queued reports and mission updates.
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_incidents_client_report_id "
             "ON incidents(client_report_id) WHERE client_report_id IS NOT NULL"
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_incident_updates_client_update_id "
+            "ON incident_updates(client_update_id) WHERE client_update_id IS NOT NULL"
         )
         _seed_if_empty(conn)
         _ensure_civic_teams_and_users(conn)
@@ -660,6 +742,7 @@ def update_incident_workflow(
     operator_priority: float | None = None,
     db_path: str | None = None,
     allow_auto_review: bool = False,
+    client_update_id: str | None = None,
 ) -> dict:
     """
     Advance an incident through the workflow. Returns the updated incident dict.
@@ -674,6 +757,7 @@ def update_incident_workflow(
     Triaged -> In Review first when allow_auto_review=True).
     On Resolved: releases the assigned team back to Available.
     """
+    clean_client_id = client_update_id.strip() if client_update_id and client_update_id.strip() else None
     conn = _get_connection(db_path)
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -683,6 +767,15 @@ def update_incident_workflow(
         ).fetchone()
         if not row:
             raise ValueError(f"Incident {incident_id} not found")
+
+        if clean_client_id:
+            dup = conn.execute(
+                "SELECT update_id FROM incident_updates WHERE incident_id = ? AND client_update_id = ?",
+                (incident_id, clean_client_id),
+            ).fetchone()
+            if dup:
+                conn.commit()
+                return dict(row)
 
         current = dict(row)
         old_status = current["status"]
@@ -697,10 +790,10 @@ def update_incident_workflow(
             conn.execute(
                 """INSERT INTO incident_updates
                    (update_id, incident_id, old_status, new_status,
-                    assigned_team_id, note, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    assigned_team_id, note, update_type, client_update_id, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (_generate_update_id(), incident_id, "Triaged", "In Review",
-                 None, "Operator reviewed incident for dispatch.", now),
+                 None, "Operator reviewed incident for dispatch.", "status_change", None, now),
             )
             old_status = "In Review"
 
@@ -712,7 +805,7 @@ def update_incident_workflow(
                 f"Allowed: {allowed}"
             )
 
-        update_note = note or f"Status changed: {old_status} → {new_status}"
+        update_note = (note or "").strip() or f"Status changed: {old_status} → {new_status}"
 
         # Handle team assignment
         if new_status == "Team Assigned":
@@ -761,8 +854,12 @@ def update_incident_workflow(
                 (current["assigned_team_id"],),
             )
 
-        # Release team when moving back to In Review from Team Assigned
-        if new_status == "In Review" and old_status == "Team Assigned" and current.get("assigned_team_id"):
+        # Release team when moving back to In Review from any assigned stage
+        if (
+            new_status == "In Review"
+            and old_status in ("Team Assigned", "Acknowledged", "En Route", "In Progress")
+            and current.get("assigned_team_id")
+        ):
             conn.execute(
                 """UPDATE response_teams
                    SET status = 'Available', current_incident_id = NULL
@@ -771,11 +868,28 @@ def update_incident_workflow(
             )
             assigned_team_id = None  # Clear assignment on the incident too
 
-        # Build update fields
-        update_fields = {
+        # Build update fields & milestone timestamps
+        update_fields: dict[str, Any] = {
             "status": new_status,
             "updated_at": now,
         }
+        if new_status == "Acknowledged":
+            update_fields["acknowledged_at"] = now
+        elif new_status == "En Route":
+            update_fields["en_route_at"] = now
+        elif new_status == "In Progress":
+            update_fields["on_scene_at"] = now
+        elif new_status == "Resolved":
+            update_fields["resolved_at"] = now
+            if note and note.strip():
+                update_fields["resolution_note"] = note.strip()
+        elif new_status == "In Review":
+            update_fields["acknowledged_at"] = None
+            update_fields["en_route_at"] = None
+            update_fields["on_scene_at"] = None
+            update_fields["resolved_at"] = None
+            update_fields["resolution_note"] = None
+
         if assigned_team_id is not None or new_status == "In Review":
             update_fields["assigned_team_id"] = assigned_team_id
         if operator_priority is not None:
@@ -789,14 +903,19 @@ def update_incident_workflow(
             values,
         )
 
-        # Record the update
+        # Record the update (preserving assigned team on the audit row when moving forward)
+        audit_team_id = (
+            None
+            if new_status == "In Review"
+            else (assigned_team_id if assigned_team_id is not None else current.get("assigned_team_id"))
+        )
         conn.execute(
             """INSERT INTO incident_updates
                (update_id, incident_id, old_status, new_status,
-                assigned_team_id, note, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                assigned_team_id, note, update_type, client_update_id, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (_generate_update_id(), incident_id, old_status, new_status,
-             assigned_team_id, update_note, now),
+             audit_team_id, update_note, "status_change", clean_client_id, now),
         )
 
         conn.commit()
@@ -808,6 +927,209 @@ def update_incident_workflow(
             ).fetchone()
         )
 
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+_MISSION_ACTION_LABELS = {
+    "acknowledge": ("Acknowledged", "acknowledged_at", "mission_ack", "Mission acknowledged by response team."),
+    "en_route": ("En Route", "en_route_at", "mission_en_route", "Response team marked en route to incident."),
+    "on_scene": ("In Progress", "on_scene_at", "mission_on_scene", "Response team arrived on scene and began field operations."),
+}
+
+
+def execute_mission_action(
+    incident_id: str,
+    action: str,
+    team_id: str | None = None,
+    note: str | None = None,
+    confirm_resolution: bool = False,
+    client_update_id: str | None = None,
+    db_path: str | None = None,
+) -> dict:
+    """
+    Execute a strict sequential Field Responder mission lifecycle action:
+    - acknowledge:   Team Assigned -> Acknowledged
+    - en_route:      Acknowledged  -> En Route
+    - on_scene:      En Route      -> In Progress (On Scene)
+    - progress_note: Acknowledged | En Route | In Progress -> add field note without status change
+    - resolve:       In Progress   -> Resolved (requires confirm_resolution=True and note >= 3 chars)
+    """
+    valid_actions = {"acknowledge", "en_route", "on_scene", "progress_note", "resolve"}
+    if action not in valid_actions:
+        raise ValueError(f"Unsupported mission action '{action}'. Must be one of {sorted(valid_actions)}.")
+
+    clean_client_id = client_update_id.strip() if client_update_id and client_update_id.strip() else None
+    clean_note = (note or "").strip()
+
+    conn = _get_connection(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT * FROM incidents WHERE incident_id = ?", (incident_id,)
+        ).fetchone()
+        if not row:
+            raise LookupError(f"Incident '{incident_id}' not found")
+
+        current = dict(row)
+        if team_id is not None and current.get("assigned_team_id") != team_id:
+            raise PermissionError("Response teams can only act on incidents assigned to their team.")
+
+        if clean_client_id:
+            dup = conn.execute(
+                "SELECT update_id FROM incident_updates WHERE incident_id = ? AND client_update_id = ?",
+                (incident_id, clean_client_id),
+            ).fetchone()
+            if dup:
+                conn.commit()
+                return current
+
+        old_status = current["status"]
+        if old_status == "Resolved":
+            raise ValueError("Mission is already Resolved and cannot be modified.")
+        if not current.get("assigned_team_id"):
+            raise ValueError("Incident has no assigned response team. Authority approval is required before field execution.")
+
+        now = _now_iso()
+
+        if action == "acknowledge":
+            if old_status in ("Acknowledged", "En Route", "In Progress"):
+                raise ValueError(f"Duplicate acknowledgement: mission is already '{old_status}'.")
+            if old_status != "Team Assigned":
+                raise ValueError(f"Cannot acknowledge mission from status '{old_status}'.")
+            target_status, ts_col, update_type, default_note = _MISSION_ACTION_LABELS[action]
+            final_note = clean_note or default_note
+            conn.execute(
+                f"UPDATE incidents SET status = ?, {ts_col} = ?, updated_at = ? WHERE incident_id = ?",
+                (target_status, now, now, incident_id),
+            )
+            conn.execute(
+                """INSERT INTO incident_updates
+                   (update_id, incident_id, old_status, new_status,
+                    assigned_team_id, note, update_type, client_update_id, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (_generate_update_id(), incident_id, old_status, target_status,
+                 current["assigned_team_id"], final_note, update_type, clean_client_id, now),
+            )
+
+        elif action == "en_route":
+            if old_status == "Team Assigned":
+                raise ValueError("Acknowledge the mission before marking En Route.")
+            if old_status in ("En Route", "In Progress"):
+                raise ValueError(f"Mission is already '{old_status}'.")
+            if old_status != "Acknowledged":
+                raise ValueError(f"Cannot mark En Route from status '{old_status}'.")
+            target_status, ts_col, update_type, default_note = _MISSION_ACTION_LABELS[action]
+            final_note = clean_note or default_note
+            conn.execute(
+                f"UPDATE incidents SET status = ?, {ts_col} = ?, updated_at = ? WHERE incident_id = ?",
+                (target_status, now, now, incident_id),
+            )
+            conn.execute(
+                """INSERT INTO incident_updates
+                   (update_id, incident_id, old_status, new_status,
+                    assigned_team_id, note, update_type, client_update_id, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (_generate_update_id(), incident_id, old_status, target_status,
+                 current["assigned_team_id"], final_note, update_type, clean_client_id, now),
+            )
+
+        elif action == "on_scene":
+            if old_status in ("Team Assigned", "Acknowledged"):
+                raise ValueError("Mark mission En Route before confirming arrival On Scene.")
+            if old_status == "In Progress":
+                raise ValueError("Mission is already On Scene / In Progress.")
+            if old_status != "En Route":
+                raise ValueError(f"Cannot mark On Scene from status '{old_status}'.")
+            target_status, ts_col, update_type, default_note = _MISSION_ACTION_LABELS[action]
+            final_note = clean_note or default_note
+            conn.execute(
+                f"UPDATE incidents SET status = ?, {ts_col} = ?, updated_at = ? WHERE incident_id = ?",
+                (target_status, now, now, incident_id),
+            )
+            conn.execute(
+                """INSERT INTO incident_updates
+                   (update_id, incident_id, old_status, new_status,
+                    assigned_team_id, note, update_type, client_update_id, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (_generate_update_id(), incident_id, old_status, target_status,
+                 current["assigned_team_id"], final_note, update_type, clean_client_id, now),
+            )
+
+        elif action == "progress_note":
+            if old_status not in ("Acknowledged", "En Route", "In Progress"):
+                raise ValueError(
+                    f"Acknowledge the mission before submitting field progress updates (current status: '{old_status}')."
+                )
+            if len(clean_note) < 3:
+                raise ValueError("Field progress note must be at least 3 characters.")
+            latest = conn.execute(
+                """SELECT note, update_type FROM incident_updates
+                   WHERE incident_id = ?
+                   ORDER BY updated_at DESC, rowid DESC LIMIT 1""",
+                (incident_id,),
+            ).fetchone()
+            if (
+                latest
+                and latest["update_type"] == "field_note"
+                and (latest["note"] or "").strip() == clean_note
+            ):
+                raise ValueError("Duplicate field progress update detected.")
+            conn.execute(
+                "UPDATE incidents SET updated_at = ? WHERE incident_id = ?",
+                (now, incident_id),
+            )
+            conn.execute(
+                """INSERT INTO incident_updates
+                   (update_id, incident_id, old_status, new_status,
+                    assigned_team_id, note, update_type, client_update_id, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (_generate_update_id(), incident_id, old_status, old_status,
+                 current["assigned_team_id"], clean_note, "field_note", clean_client_id, now),
+            )
+
+        elif action == "resolve":
+            if old_status != "In Progress":
+                raise ValueError(
+                    f"Cannot resolve mission from '{old_status}'. Complete Acknowledge -> En Route -> On Scene first."
+                )
+            if not confirm_resolution:
+                raise ValueError("Explicit resolution confirmation is required to complete the mission.")
+            if len(clean_note) < 3:
+                raise ValueError("Resolution note is required (minimum 3 characters).")
+            conn.execute(
+                """UPDATE incidents
+                   SET status = 'Resolved',
+                       resolved_at = ?,
+                       resolution_note = ?,
+                       updated_at = ?
+                   WHERE incident_id = ?""",
+                (now, clean_note, now, incident_id),
+            )
+            conn.execute(
+                """UPDATE response_teams
+                   SET status = 'Available', current_incident_id = NULL
+                   WHERE team_id = ?""",
+                (current["assigned_team_id"],),
+            )
+            conn.execute(
+                """INSERT INTO incident_updates
+                   (update_id, incident_id, old_status, new_status,
+                    assigned_team_id, note, update_type, client_update_id, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (_generate_update_id(), incident_id, old_status, "Resolved",
+                 current["assigned_team_id"], clean_note, "mission_resolved", clean_client_id, now),
+            )
+
+        conn.commit()
+        return dict(
+            conn.execute(
+                "SELECT * FROM incidents WHERE incident_id = ?", (incident_id,)
+            ).fetchone()
+        )
     except Exception:
         conn.rollback()
         raise

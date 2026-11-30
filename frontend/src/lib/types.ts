@@ -218,7 +218,19 @@ export interface Incident {
   assigned_team?: AssignedTeamView | null;
   created_at: string;
   updated_at: string;
+  acknowledged_at?: string | null;
+  en_route_at?: string | null;
+  on_scene_at?: string | null;
+  resolved_at?: string | null;
+  resolution_note?: string | null;
 }
+
+export type MissionActionType =
+  | "acknowledge"
+  | "en_route"
+  | "on_scene"
+  | "progress_note"
+  | "resolve";
 
 export interface PublicTrackResponse {
   incident: {
@@ -270,6 +282,8 @@ export interface IncidentUpdate {
   new_status: string | null;
   assigned_team_id?: string | null;
   note: string;
+  update_type?: string;
+  client_update_id?: string | null;
   updated_at: string;
 }
 

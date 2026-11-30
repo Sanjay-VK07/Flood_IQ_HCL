@@ -5,33 +5,36 @@ import { MapContainer, GeoJSON, CircleMarker, Marker, Popup, Tooltip } from "rea
 import type { GeoJsonObject } from "geojson";
 import L from "leaflet";
 import type { EvaluatedZone, Incident, ResponseTeam } from "@/lib/types";
+import { useTheme } from "@/context/ThemeContext";
 import { bandFromScore } from "./Badge";
 import { BasemapTileLayers, BasemapSwitch, basemapClass, type BasemapMode } from "./MapBasemap";
 
 const RISK_HEX: Record<string, string> = {
-  Low: "#5B84A8",
-  Moderate: "#C3A855",
-  High: "#D08A4A",
-  Critical: "#D9635C",
+  Low: "#15965B",
+  Moderate: "#F5C928",
+  High: "#D97706",
+  Critical: "#C93B32",
 };
 
 function makeIncidentIcon(band: string) {
-  const color = RISK_HEX[band] || "#D9635C";
+  const color = RISK_HEX[band] || "#C93B32";
+  const fg = band === "Moderate" ? "#111A17" : "#FFFFFF";
   return L.divIcon({
     className: "",
-    html: `<div style="width:22px;height:22px;border-radius:4px;background:${color};border:2px solid #09131D;display:flex;align-items:center;justify-content:center;color:#09131D;font-weight:800;font-size:12px;box-shadow:0 0 10px ${color}80;">!</div>`,
+    html: `<div style="width:22px;height:22px;border-radius:5px;background:${color};border:2px solid #111A17;display:flex;align-items:center;justify-content:center;color:${fg};font-weight:800;font-size:12px;box-shadow:0 2px 8px ${color}88;">!</div>`,
     iconSize: [22, 22],
     iconAnchor: [11, 11],
   });
 }
 
 function makeTeamIcon(status: string) {
-  const bg = status === "Available" ? "#3F6E9E" : "#6A8294";
+  const bg = status === "Available" ? "#15965B" : "#123D2B";
+  const ring = status === "Available" ? "#FFFFFF" : "#F5C928";
   return L.divIcon({
     className: "",
-    html: `<div style="width:18px;height:18px;border-radius:999px;background:${bg};border:2px solid #09131D;display:flex;align-items:center;justify-content:center;color:#09131D;font-weight:800;font-size:9px;">U</div>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
+    html: `<div style="width:20px;height:20px;border-radius:999px;background:${bg};border:2px solid ${ring};display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-weight:800;font-size:9px;box-shadow:0 2px 6px rgba(17,26,23,0.35);">U</div>`,
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
   });
 }
 
@@ -48,17 +51,15 @@ export default function HyderabadMapInner({
   highlightZoneId?: string;
   height?: number;
 }) {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const zoneCoords = new Map(zones.map((z) => [z.zone_id, [z.latitude, z.longitude] as [number, number]]));
   const zoneCounts = new Map<string, number>();
 
-  // Offline-first: the local schematic is the default; satellite and relief
-  // basemaps are opt-in because they need internet. The map never renders blank
-  // during an offline demonstration.
   const [basemap, setBasemap] = useState<BasemapMode>("schematic");
   const [context, setContext] = useState<GeoJsonObject | null>(null);
 
   useEffect(() => {
-    // Local, offline-safe geographic context (served from /public).
     fetch("/hyderabad_context.geojson")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => data && setContext(data))
@@ -69,44 +70,56 @@ export default function HyderabadMapInner({
 
   const contextStyle = (feature?: { properties?: { kind?: string } }) => {
     const kind = feature?.properties?.kind;
-    if (kind === "river") return { color: "#2f7fb5", weight: 2.5, opacity: 0.85 };
-    if (kind === "lake") return { color: "#2f7fb5", weight: 1, fillColor: "#1f5f87", fillOpacity: 0.55 };
-    // city outline
-    return { color: "#24465F", weight: 1.5, fillColor: "#122431", fillOpacity: 0.55, dashArray: "4 3" };
+    if (kind === "river") return { color: isDark ? "#23A47E" : "#1B8A68", weight: 3, opacity: 0.9 };
+    if (kind === "lake") {
+      return {
+        color: isDark ? "#23A47E" : "#1B8A68",
+        weight: 1.5,
+        fillColor: isDark ? "#176B53" : "#6BC4A6",
+        fillOpacity: 0.6,
+      };
+    }
+    return {
+      color: isDark ? "#2C5843" : "#9BB999",
+      weight: 1.5,
+      fillColor: isDark ? "#162A21" : "#EBF2EA",
+      fillOpacity: 0.72,
+      dashArray: "4 3",
+    };
   };
 
   const openIncidents = incidents.filter((i) => i.status !== "Resolved");
 
   return (
     <div
-      className={`fiq-dark-map relative rounded-[4px] overflow-hidden border border-[#1E384D] ${basemapClass(basemap)}`}
+      className={`fiq-dark-map relative rounded-[10px] overflow-hidden border border-[var(--border-hairline)] shadow-xs ${basemapClass(basemap)}`}
       style={{ height }}
     >
       <div className="absolute top-2.5 right-2.5 z-[400]">
         <BasemapSwitch value={basemap} onChange={setBasemap} />
       </div>
       {basemap === "schematic" && (
-        <div className="absolute bottom-2 left-2.5 z-[400] px-2 py-0.5 rounded-[4px] text-[9.5px] font-semibold bg-[#0D1C28]/85 text-[#91A5B3] border border-[#24465F]">
-          Offline schematic — approximate geography
+        <div className="absolute bottom-2 left-2.5 z-[400] px-2.5 py-1 rounded-[6px] text-[10px] font-semibold bg-[#123D2B]/90 text-[#E8F1E7] border border-[#2B5E45]">
+          Offline schematic — Musi River &amp; Hyderabad catchments
         </div>
       )}
       <MapContainer
         center={[17.415, 78.46]}
         zoom={11}
-        style={{ height: "100%", width: "100%", background: "#09131D" }}
+        style={{ height: "100%", width: "100%", background: isDark ? "#111A17" : "#F3F6F1" }}
         scrollWheelZoom={false}
       >
         <BasemapTileLayers mode={basemap} />
         {basemap === "schematic" && context && (
           <GeoJSON
-            key="hyd-context"
+            key={`hyd-context-${isDark ? "dark" : "light"}`}
             data={context}
             style={contextStyle as never}
           />
         )}
 
         {zones.map((z) => {
-          const color = RISK_HEX[z.risk_level] || "#3F6E9E";
+          const color = RISK_HEX[z.risk_level] || "#15965B";
           const isHl = z.zone_id === highlightZoneId;
           return (
             <CircleMarker
@@ -114,10 +127,10 @@ export default function HyderabadMapInner({
               center={[z.latitude, z.longitude]}
               radius={isHl ? 24 : 18}
               pathOptions={{
-                color: isHl ? "#FFFFFF" : color,
+                color: isHl ? "#F5C928" : color,
                 weight: isHl ? 3 : 2,
                 fillColor: color,
-                fillOpacity: 0.32,
+                fillOpacity: 0.34,
               }}
             >
               {basemap === "schematic" ? (
@@ -130,8 +143,8 @@ export default function HyderabadMapInner({
                 </Tooltip>
               )}
               <Popup>
-                <div style={{ fontFamily: "Inter, sans-serif", fontSize: 12, color: "#102530", minWidth: 195 }}>
-                  <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>{z.zone_name}</div>
+                <div style={{ fontFamily: "Inter, sans-serif", fontSize: 12, color: "#111A17", minWidth: 195 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4, color: "#123D2B" }}>{z.zone_name}</div>
                   <div>
                     <b>Risk Score:</b> {z.risk_score.toFixed(1)}/100 ({z.risk_level})
                   </div>
@@ -144,7 +157,7 @@ export default function HyderabadMapInner({
                   <div>
                     <b>Low-Lying:</b> {z.low_lying_score}/100
                   </div>
-                  <div style={{ marginTop: 4, color: "#5c707a", fontSize: 11 }}>
+                  <div style={{ marginTop: 4, color: "#5A6E62", fontSize: 11 }}>
                     Heuristic risk assessment score
                   </div>
                 </div>
@@ -166,8 +179,8 @@ export default function HyderabadMapInner({
                 {inc.incident_id} ({band}, {inc.priority_score.toFixed(0)}/100)
               </Tooltip>
               <Popup>
-                <div style={{ fontFamily: "Inter, sans-serif", fontSize: 12, color: "#102530", minWidth: 195 }}>
-                  <div style={{ fontWeight: 700 }}>
+                <div style={{ fontFamily: "Inter, sans-serif", fontSize: 12, color: "#111A17", minWidth: 195 }}>
+                  <div style={{ fontWeight: 700, color: "#123D2B" }}>
                     {inc.incident_id} · {inc.ai_category || inc.reported_category}
                   </div>
                   <div>
@@ -194,15 +207,15 @@ export default function HyderabadMapInner({
               {t.team_name} ({t.status})
             </Tooltip>
             <Popup>
-              <div style={{ fontFamily: "Inter, sans-serif", fontSize: 12, color: "#102530", minWidth: 185 }}>
-                <div style={{ fontWeight: 700 }}>{t.team_name}</div>
+              <div style={{ fontFamily: "Inter, sans-serif", fontSize: 12, color: "#111A17", minWidth: 185 }}>
+                <div style={{ fontWeight: 700, color: "#123D2B" }}>{t.team_name}</div>
                 <div>
                   <b>Specialty:</b> {t.specialty}
                 </div>
                 <div>
                   <b>Status:</b> {t.status}
                 </div>
-                <div style={{ marginTop: 4, color: "#5c707a", fontSize: 11 }}>
+                <div style={{ marginTop: 4, color: "#5A6E62", fontSize: 11 }}>
                   Configured response unit base
                 </div>
               </div>

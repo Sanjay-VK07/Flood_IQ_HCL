@@ -14,6 +14,7 @@ import {
 } from "react-leaflet";
 import type { GeoJsonObject } from "geojson";
 import L from "leaflet";
+import { useTheme } from "@/context/ThemeContext";
 
 const HYDERABAD_DEFAULT_LAT = 17.385;
 const HYDERABAD_DEFAULT_LON = 78.4867;
@@ -44,11 +45,12 @@ function isUsableCoord(lat: unknown, lon: unknown): lat is number {
 }
 
 function makePinIcon(exact: boolean) {
-  const bg = exact ? "#D9635C" : "#C3A855";
+  const bg = exact ? "#C93B32" : "#F5C928";
+  const fg = exact ? "#FFFFFF" : "#111A17";
   const label = exact ? "!" : "~";
   return L.divIcon({
     className: "",
-    html: `<div style="width:26px;height:26px;border-radius:999px;background:${bg};border:2.5px solid #09131D;display:flex;align-items:center;justify-content:center;color:#09131D;font-weight:800;font-size:13px;box-shadow:0 0 10px ${bg}88;">${label}</div>`,
+    html: `<div style="width:26px;height:26px;border-radius:999px;background:${bg};border:2.5px solid #123D2B;display:flex;align-items:center;justify-content:center;color:${fg};font-weight:800;font-size:13px;box-shadow:0 2px 10px ${bg}88;">${label}</div>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
   });
@@ -130,6 +132,8 @@ export default function IncidentLocationMapInner({
   height?: number;
   onSelect?: (lat: number, lon: number) => void;
 }) {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const [streetLayerEnabled, setStreetLayerEnabled] = useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
@@ -187,32 +191,39 @@ export default function IncidentLocationMapInner({
 
   const contextStyle = (feature?: { properties?: { kind?: string } }) => {
     const kind = feature?.properties?.kind;
-    if (kind === "river") return { color: "#3898EC", weight: 3, opacity: 0.9 };
-    if (kind === "lake") return { color: "#3898EC", weight: 1.5, fillColor: "#246A99", fillOpacity: 0.65 };
+    if (kind === "river") return { color: isDark ? "#23A47E" : "#1B8A68", weight: 3, opacity: 0.9 };
+    if (kind === "lake") {
+      return {
+        color: isDark ? "#23A47E" : "#1B8A68",
+        weight: 1.5,
+        fillColor: isDark ? "#176B53" : "#6BC4A6",
+        fillOpacity: 0.65,
+      };
+    }
     return {
-      color: "#3A6687",
+      color: isDark ? "#2C5843" : "#9BB999",
       weight: 1.5,
-      fillColor: "#142A3B",
-      fillOpacity: usingStreetTiles ? 0.15 : 0.72,
+      fillColor: isDark ? "#162A21" : "#EBF2EA",
+      fillOpacity: usingStreetTiles ? 0.15 : 0.75,
       dashArray: "4 3",
     };
   };
 
   return (
     <div
-      className="fiq-dark-map relative rounded-[8px] overflow-hidden border border-[var(--border-hairline)]"
+      className="fiq-dark-map relative rounded-[10px] overflow-hidden border border-[var(--border-hairline)]"
       style={{ height }}
     >
       <MapContainer
         center={[centerLat, centerLon]}
         zoom={targetZoom}
         scrollWheelZoom={false}
-        style={{ height: "100%", width: "100%", background: "#09131D" }}
+        style={{ height: "100%", width: "100%", background: isDark ? "#111A17" : "#F3F6F1" }}
       >
         <MapViewportController lat={centerLat} lon={centerLon} zoom={targetZoom} />
         <MapClickHandler editable={editable} onSelect={onSelect} />
 
-        {context && <GeoJSON data={context} style={contextStyle} />}
+        {context && <GeoJSON key={`inc-ctx-${isDark ? "dark" : "light"}`} data={context} style={contextStyle} />}
 
         {usingStreetTiles && (
           <TileLayer
@@ -241,17 +252,17 @@ export default function IncidentLocationMapInner({
               center={[lm.lat, lm.lon]}
               radius={3.5}
               pathOptions={{
-                color: "#7CC4FA",
-                fillColor: "#3F6E9E",
-                fillOpacity: 0.85,
-                weight: 1,
+                color: "#F5C928",
+                fillColor: "#15965B",
+                fillOpacity: 0.9,
+                weight: 1.5,
               }}
             >
               <Tooltip
                 permanent
                 direction="top"
                 offset={[0, -4]}
-                className="!bg-[#0D1C28]/90 !text-[#D9E3F2] !border-[#24465F] !text-[9.5px] !font-semibold !px-1.5 !py-0.5 !shadow-none"
+                className="!bg-[#123D2B]/90 !text-[#F7F8F4] !border-[#2B5E45] !text-[9.5px] !font-semibold !px-1.5 !py-0.5 !shadow-none"
               >
                 {lm.name}
               </Tooltip>
@@ -288,9 +299,9 @@ export default function IncidentLocationMapInner({
               center={[safeFallbackLat, safeFallbackLon]}
               radius={22}
               pathOptions={{
-                color: "#C3A855",
-                fillColor: "#C3A855",
-                fillOpacity: 0.22,
+                color: "#F5C928",
+                fillColor: "#F5C928",
+                fillOpacity: 0.25,
                 weight: 2,
                 dashArray: "4 4",
               }}
@@ -319,10 +330,10 @@ export default function IncidentLocationMapInner({
               setStreetLayerEnabled(true);
             }
           }}
-          className={`px-2 py-1 rounded-[4px] text-[10px] font-bold border transition-colors cursor-pointer shadow-sm ${
+          className={`px-2.5 py-1 rounded-[6px] text-[10px] font-bold border transition-colors cursor-pointer shadow-sm ${
             usingStreetTiles
-              ? "bg-[#3F6E9E] text-[#09131D] border-[#3F6E9E]"
-              : "bg-[#0D1C28]/95 text-[#F0F5F8] border-[#24465F] hover:border-[#3F6E9E]"
+              ? "bg-[#F5C928] text-[#111A17] border-[#E0B51E]"
+              : "bg-[#123D2B]/95 text-[#F7F8F4] border-[#2B5E45] hover:border-[#F5C928]"
           }`}
         >
           {usingStreetTiles ? "Street Map: ON" : "Use Street Map"}
@@ -332,20 +343,20 @@ export default function IncidentLocationMapInner({
       {tilesUnavailable && (
         <div
           role="status"
-          className="absolute top-2 left-2 z-[800] max-w-[68%] px-2 py-1 rounded-[4px] text-[10.5px] font-semibold bg-[#0D1C28]/95 text-[#D8BB6A] border border-[#C08A2E]/50 shadow-sm pointer-events-none"
+          className="absolute top-2 left-2 z-[800] max-w-[68%] px-2.5 py-1 rounded-[6px] text-[10.5px] font-semibold bg-[#123D2B]/95 text-[#F5C928] border border-[#F5C928]/45 shadow-sm pointer-events-none"
         >
           Street map unavailable; showing offline map
         </div>
       )}
 
       {!usingStreetTiles && (
-        <div className="absolute bottom-2 left-2 z-[800] px-2 py-0.5 rounded-[4px] text-[9.5px] font-semibold bg-[#0D1C28]/95 text-[#A8BDCB] border border-[#24465F] shadow-sm pointer-events-none">
+        <div className="absolute bottom-2 left-2 z-[800] px-2.5 py-0.5 rounded-[6px] text-[9.5px] font-semibold bg-[#123D2B]/92 text-[#E8F1E7] border border-[#2B5E45] shadow-sm pointer-events-none">
           Offline Hyderabad map — approximate context (not live roads)
         </div>
       )}
 
       {hasInvalidPinInput && (
-        <div className="absolute bottom-2 right-2 z-[800] px-2 py-0.5 rounded-[4px] text-[9.5px] font-semibold bg-[#7F1D1D]/95 text-[#FECACA] border border-[#EF4444]/50 shadow-sm pointer-events-none">
+        <div className="absolute bottom-2 right-2 z-[800] px-2.5 py-0.5 rounded-[6px] text-[9.5px] font-semibold bg-[#7F1D1D]/95 text-[#FECACA] border border-[#EF4444]/50 shadow-sm pointer-events-none">
           Invalid coordinates; showing zone fallback
         </div>
       )}

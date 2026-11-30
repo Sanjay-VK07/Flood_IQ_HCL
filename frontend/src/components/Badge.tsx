@@ -4,17 +4,17 @@ export type BadgeTone = "critical" | "high" | "moderate" | "low" | "accent" | "b
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   critical:
-    "bg-[#FEF2F2] text-[#991B1B] border-[#DCA8A3] dark:bg-[#D9635C]/15 dark:text-[#E5A099] dark:border-[#D9635C]/40",
+    "bg-[#FEF2F2] text-[#991B1B] border-[#E7A9A4] dark:bg-[#C93B32]/20 dark:text-[#F29B95] dark:border-[#C93B32]/45",
   high:
-    "bg-[#FFF7ED] text-[#9A3412] border-[#FDBA74] dark:bg-[#D08A4A]/15 dark:text-[#D08A4A] dark:border-[#D08A4A]/40",
+    "bg-[#FFF7ED] text-[#9A4A0B] border-[#F6C78A] dark:bg-[#D97706]/20 dark:text-[#F5B76E] dark:border-[#D97706]/45",
   moderate:
-    "bg-[#FFFBEB] text-[#92400E] border-[#D8BB6A] dark:bg-[#C3A855]/15 dark:text-[#D8BB6A] dark:border-[#C3A855]/40",
+    "bg-[#FEF9E2] text-[#7A5B00] border-[#EED46D] dark:bg-[#F5C928]/18 dark:text-[#F5D65C] dark:border-[#F5C928]/45",
   low:
-    "bg-[#EFF4F9] text-[#2C4E6B] border-[#BFD3E3] dark:bg-[#5B84A8]/15 dark:text-[#9CC0E0] dark:border-[#5B84A8]/40",
+    "bg-[#E8F5EE] text-[#0E683E] border-[#A5D9BE] dark:bg-[#15965B]/20 dark:text-[#5FD397] dark:border-[#15965B]/45",
   accent:
-    "bg-[#EFF4F9] text-[#1F4E79] border-[#C6D8E6] dark:bg-[#3F6E9E]/15 dark:text-[#9CC0E0] dark:border-[#3F6E9E]/40",
+    "bg-[#E8F1E7] text-[#123D2B] border-[#B6D2B2] dark:bg-[#15965B]/20 dark:text-[#7CE0AC] dark:border-[#15965B]/45",
   blue:
-    "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE] dark:bg-[#6B97BF]/15 dark:text-[#8AB4D8] dark:border-[#6B97BF]/40",
+    "bg-[#E8F1E7] text-[#123D2B] border-[#B6D2B2] dark:bg-[#15965B]/20 dark:text-[#7CE0AC] dark:border-[#15965B]/45",
   neutral:
     "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
 };
@@ -53,7 +53,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border text-[10px] font-bold uppercase tracking-[0.05em] whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] border text-[10px] font-bold uppercase tracking-[0.05em] whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
     >
       {children}
     </span>

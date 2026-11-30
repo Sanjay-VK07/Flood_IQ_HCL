@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, AlertTriangle, ChevronDown, ChevronUp, History } from "lucide-react";
 import { api } from "@/lib/api";
-import type { Advisory, AllocationPlan, HighRiskNoReportAlert, Incident, PriorityBreakdown, ResponseTeam, TeamRecommendation, ZoneRaw } from "@/lib/types";
+import type { Advisory, AllocationPlan, HighRiskNoReportAlert, Incident, IncidentUpdate, PriorityBreakdown, ResponseTeam, TeamRecommendation, ZoneRaw } from "@/lib/types";
 import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { Badge, bandFromScore, toneFromBand } from "@/components/Badge";
@@ -22,6 +22,7 @@ function ControlRoomInner() {
   const [teams, setTeams] = useState<ResponseTeam[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(initialId);
   const [detail, setDetail] = useState<{ incident: Incident; priority_breakdown: PriorityBreakdown } | null>(null);
+  const [detailTimeline, setDetailTimeline] = useState<IncidentUpdate[]>([]);
   const [rec, setRec] = useState<TeamRecommendation | null>(null);
   const [chosenTeamId, setChosenTeamId] = useState<string>("");
   const [opNote, setOpNote] = useState<string>("");
@@ -117,11 +118,13 @@ function ControlRoomInner() {
   const loadSelectedDetail = useCallback(async () => {
     if (!selectedId) return;
     try {
-      const [det, recRes] = await Promise.all([
+      const [det, recRes, tlRes] = await Promise.all([
         api.getIncident(selectedId),
         api.getRecommendations(selectedId),
+        api.getTimeline(selectedId).catch(() => []),
       ]);
       setDetail({ incident: det.incident, priority_breakdown: det.priority_breakdown });
+      setDetailTimeline(tlRes);
       setRec(recRes);
       setChosenTeamId((prev) => {
         if (prev && recRes.alternatives?.some((a) => a.team.team_id === prev)) return prev;
@@ -129,6 +132,7 @@ function ControlRoomInner() {
       });
     } catch {
       setDetail(null);
+      setDetailTimeline([]);
     }
   }, [selectedId]);
 
@@ -188,10 +192,10 @@ function ControlRoomInner() {
 
       {feedback && (
         <div
-          className={`p-2.5 rounded-[4px] border text-[12px] flex items-center gap-2 ${
+          className={`p-3 rounded-[10px] border text-[12px] flex items-center gap-2 ${
             feedback.type === "ok"
-              ? "bg-[#5B84A8]/15 border-[#5B84A8]/40 text-[#2C4E6B] dark:text-[#8FB0C9]"
-              : "bg-[#D9635C]/15 border-[#D9635C]/40 text-[#9E2F2A] dark:text-[#EFC3BE]"
+              ? "bg-[#E8F5EE] border-[#A5D9BE] text-[#0E683E] dark:bg-[#15965B]/18 dark:border-[#15965B]/45 dark:text-[#5FD397]"
+              : "bg-[#FEF2F2] border-[#E7A9A4] text-[#991B1B] dark:bg-[#C93B32]/18 dark:border-[#C93B32]/45 dark:text-[#F29B95]"
           }`}
         >
           {feedback.type === "ok" ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
@@ -200,7 +204,7 @@ function ControlRoomInner() {
       )}
 
       {allocation && allocation.open_incident_count > 0 && (
-        <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#3F6E9E] space-y-2.5">
+        <div style={{ boxShadow: "var(--card-shadow)" }} className="p-4 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[4px] border-l-[#15965B] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--accent)]">
@@ -404,12 +408,12 @@ function ControlRoomInner() {
                 const isSel = item.incident_id === selectedId;
                 const borderLeft =
                   band === "Critical"
-                    ? "border-l-[#D9635C]"
+                    ? "border-l-[#C93B32]"
                     : band === "High"
-                    ? "border-l-[#D08A4A]"
+                    ? "border-l-[#D97706]"
                     : band === "Moderate"
-                    ? "border-l-[#C3A855]"
-                    : "border-l-[#5B84A8]";
+                    ? "border-l-[#F5C928]"
+                    : "border-l-[#15965B]";
                 return (
                   <button
                     key={item.incident_id}
@@ -597,7 +601,7 @@ function ControlRoomInner() {
             </div>
 
             {rec?.recommended_team ? (
-              <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#3F6E9E] space-y-1.5">
+              <div style={{ boxShadow: "var(--card-shadow)" }} className="p-3.5 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[4px] border-l-[#15965B] space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
                     AI Recommended Unit
@@ -661,37 +665,45 @@ function ControlRoomInner() {
 
             {detail && (
               <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-3">
-                {/* Operational Workflow Stepper (matches Stitch 5_response_control.png) */}
+                {/* Operational Workflow Stepper */}
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
                     Operational Workflow Stepper
                   </div>
-                  <div className="grid grid-cols-5 gap-1 text-center">
-                    {["Triaged", "In Review", "Team Assigned", "In Progress", "Resolved"].map((step, idx) => {
-                      const order = ["New", "Triaged", "In Review", "Team Assigned", "In Progress", "Resolved"];
+                  <div className="grid grid-cols-7 gap-1 text-center">
+                    {["Triaged", "In Review", "Team Assigned", "Acknowledged", "En Route", "In Progress", "Resolved"].map((step, idx) => {
+                      const order = ["New", "Triaged", "In Review", "Team Assigned", "Acknowledged", "En Route", "In Progress", "Resolved"];
                       const curIdx = order.indexOf(detail.incident.status);
                       const stepIdx = idx + 1;
                       const done = curIdx > stepIdx;
                       const current = curIdx === stepIdx;
+                      const shortLabel =
+                        step === "Team Assigned"
+                          ? "Assigned"
+                          : step === "Acknowledged"
+                          ? "Ack"
+                          : step === "In Progress"
+                          ? "On Scene"
+                          : step;
                       return (
                         <div key={step} className="flex flex-col items-center gap-1">
                           <div
                             className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border ${
                               current
-                                ? "bg-[#D9635C]/20 border-[#D9635C] text-[#9E2F2A] dark:text-[#E58A84]"
+                                ? "bg-[#F5C928] border-[#123D2B] text-[#111A17]"
                                 : done
                                 ? "bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]"
                                 : "bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--text-muted)]"
                             }`}
                           >
-                            {stepIdx}
+                            {done ? "✓" : stepIdx}
                           </div>
                           <span
-                            className={`text-[9.5px] leading-tight ${
+                            className={`text-[9px] leading-tight ${
                               current ? "text-[var(--text-primary)] font-bold" : done ? "text-[var(--accent)]" : "text-[var(--text-muted)]"
                             }`}
                           >
-                            {step === "Team Assigned" ? "Assigned" : step}
+                            {shortLabel}
                           </span>
                         </div>
                       );
@@ -717,7 +729,7 @@ function ControlRoomInner() {
                             "Incident marked In Review."
                           )
                         }
-                        className="w-full py-1.5 rounded-[4px] bg-[var(--bg-elevated)] hover:bg-[#24465F] border border-[var(--border-active)] text-[12px] font-semibold text-[var(--text-primary)] transition-colors"
+                        className="w-full py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-card-hover)] border border-[var(--border-active)] text-[12px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
                       >
                         Mark &lsquo;In Review&rsquo; (Operator Acknowledged)
                       </button>
@@ -754,7 +766,7 @@ function ControlRoomInner() {
                         value={opNote}
                         onChange={(e) => setOpNote(e.target.value)}
                         placeholder="e.g. Deploy with inflatable boat and medical kit"
-                        className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder-[#6A8294] focus:outline-none focus:border-[var(--accent)]"
+                        className="w-full px-2.5 py-2 rounded-[6px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
                       />
                     </div>
 
@@ -779,14 +791,27 @@ function ControlRoomInner() {
                   </>
                 )}
 
-                {detail.incident.status === "Team Assigned" && (
+                {(detail.incident.status === "Team Assigned" ||
+                  detail.incident.status === "Acknowledged" ||
+                  detail.incident.status === "En Route") && (
                   <div className="space-y-2.5">
-                    <div className="p-2.5 rounded-[4px] bg-[var(--accent)]/10 border border-[var(--accent)]/35 text-[12px] text-[var(--text-primary)]">
-                      Assigned Unit:{" "}
-                      <b>
-                        {teamNameById.get(detail.incident.assigned_team_id || "") ||
-                          detail.incident.assigned_team_id}
-                      </b>
+                    <div className="p-2.5 rounded-[6px] bg-[var(--accent)]/10 border border-[var(--accent)]/35 text-[12px] text-[var(--text-primary)] space-y-1">
+                      <div>
+                        Assigned Unit:{" "}
+                        <b>
+                          {teamNameById.get(detail.incident.assigned_team_id || "") ||
+                            detail.incident.assigned_team_id}
+                        </b>{" "}
+                        &middot; Stage: <b>{detail.incident.status}</b>
+                      </div>
+                      <div className="text-[11px] font-mono text-[var(--text-muted)] flex flex-wrap gap-x-3 gap-y-0.5">
+                        {detail.incident.acknowledged_at && (
+                          <span>Ack: {detail.incident.acknowledged_at.slice(11, 16)} UTC</span>
+                        )}
+                        {detail.incident.en_route_at && (
+                          <span>En Route: {detail.incident.en_route_at.slice(11, 16)} UTC</span>
+                        )}
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -805,7 +830,7 @@ function ControlRoomInner() {
                             "Incident marked In Progress."
                           )
                         }
-                        className="py-2 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-bold text-[12px]"
+                        className="py-2 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-bold text-[12px] cursor-pointer"
                       >
                         Mark &lsquo;In Progress&rsquo;
                       </button>
@@ -825,7 +850,7 @@ function ControlRoomInner() {
                             "Assignment revoked; unit returned to Available."
                           )
                         }
-                        className="py-2 rounded-[4px] bg-[var(--bg-elevated)] hover:bg-[#24465F] border border-[var(--border-active)] text-[12px] font-semibold text-[var(--text-primary)]"
+                        className="py-2 rounded-[6px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-card-hover)] border border-[var(--border-active)] text-[12px] font-semibold text-[var(--text-primary)] cursor-pointer"
                       >
                         Revoke / Re-assign
                       </button>
@@ -835,15 +860,27 @@ function ControlRoomInner() {
 
                 {detail.incident.status === "In Progress" && (
                   <div className="space-y-2.5">
-                    <div className="p-2.5 rounded-[4px] bg-[#6B97BF]/15 border border-[#6B97BF]/35 text-[12px] text-[#1F4E79] dark:text-[#A0C9FF]">
-                      Response operation is actively underway.
+                    <div className="p-2.5 rounded-[6px] bg-[#FEF9E2] dark:bg-[#F5C928]/15 border border-[#EED46D] dark:border-[#F5C928]/40 text-[12px] text-[#7A5B00] dark:text-[#F5D65C] space-y-0.5">
+                      <div>
+                        Unit{" "}
+                        <b>
+                          {teamNameById.get(detail.incident.assigned_team_id || "") ||
+                            detail.incident.assigned_team_id}
+                        </b>{" "}
+                        is On Scene (In Progress).
+                      </div>
+                      {detail.incident.on_scene_at && (
+                        <div className="text-[11px] font-mono">
+                          Arrived On Scene: {detail.incident.on_scene_at.slice(11, 16)} UTC
+                        </div>
+                      )}
                     </div>
                     <input
                       type="text"
                       value={resNote}
                       onChange={(e) => setResNote(e.target.value)}
                       placeholder="Resolution note (e.g. All 3 residents evacuated)"
-                      className="w-full px-2.5 py-2 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder-[#6A8294] focus:outline-none focus:border-[var(--accent)]"
+                      className="w-full px-2.5 py-2 rounded-[6px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
                     />
                     <button
                       type="button"
@@ -861,7 +898,7 @@ function ControlRoomInner() {
                           "Incident marked Resolved; unit released."
                         )
                       }
-                      className="w-full py-2.5 rounded-[4px] bg-[#5B84A8] hover:bg-[#2fb37a] text-[var(--accent-fg)] font-bold text-[12.5px] uppercase tracking-wider"
+                      className="w-full py-2.5 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-bold text-[12.5px] uppercase tracking-wider cursor-pointer"
                     >
                       Mark Incident Resolved
                     </button>
@@ -869,8 +906,54 @@ function ControlRoomInner() {
                 )}
 
                 {detail.incident.status === "Resolved" && (
-                  <div className="p-2.5 rounded-[4px] bg-[#5B84A8]/15 border border-[#5B84A8]/40 text-[12px] text-[#2C4E6B] dark:text-[#8FB0C9]">
-                    Incident is Resolved. Assigned response unit has been released back to Available duty.
+                  <div className="p-2.5 rounded-[6px] bg-[#E8F5EE] dark:bg-[#15965B]/15 border border-[#A5D9BE] dark:border-[#15965B]/40 text-[12px] text-[#0E683E] dark:text-[#5FD397] space-y-1">
+                    <div>
+                      Incident is Resolved. Assigned response unit has been released back to Available duty.
+                    </div>
+                    {detail.incident.resolution_note && (
+                      <div className="text-[11.5px]">
+                        <b>Resolution Note:</b> {detail.incident.resolution_note}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {detailTimeline.length > 0 && (
+                  <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Live Field Updates &amp; Mission Feed ({detailTimeline.length})
+                    </div>
+                    <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                      {detailTimeline
+                        .slice()
+                        .reverse()
+                        .slice(0, 6)
+                        .map((u) => {
+                          const isField = u.update_type === "field_note";
+                          return (
+                            <div
+                              key={u.update_id}
+                              className={`p-2 rounded-[6px] border text-[11.5px] ${
+                                isField
+                                  ? "bg-[#E8F1E7]/70 dark:bg-[#15965B]/12 border-[#B6D2B2] dark:border-[#15965B]/35"
+                                  : "bg-[var(--bg-elevated)] border-[var(--border-hairline)]"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--text-muted)]">
+                                <span className="font-bold text-[var(--accent)]">
+                                  {isField
+                                    ? "FIELD UPDATE"
+                                    : u.new_status === "In Progress"
+                                    ? "ON SCENE"
+                                    : u.new_status}
+                                </span>
+                                <span>{u.updated_at.slice(11, 19)} UTC</span>
+                              </div>
+                              <div className="text-[var(--text-primary)] mt-0.5">{u.note}</div>
+                            </div>
+                          );
+                        })}
+                    </div>
                   </div>
                 )}
 

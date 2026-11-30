@@ -18,7 +18,7 @@ export default function AppError({
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-6">
       <div className="max-w-md w-full rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] p-6 space-y-4 shadow-sm">
         <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
-          FloodIQ · Recovery Mode
+          HyQ Hyderabad · Recovery Mode
         </div>
         <h1 className="text-[18px] font-bold text-[var(--text-primary)]">
           Something went wrong loading this view

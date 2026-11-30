@@ -154,8 +154,8 @@ export default function PreparednessPage() {
               return (
                 <div
                   key={idx}
-                  className={`p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] ${
-                    urgent ? "border-l-[#D08A4A]" : "border-l-[#3F6E9E]"
+                  className={`p-3.5 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[4px] ${
+                    urgent ? "border-l-[#D97706]" : "border-l-[#15965B]"
                   } space-y-1`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -193,14 +193,14 @@ export default function PreparednessPage() {
         {/* Right: Zone Profile + Demo Units */}
         <div className="lg:col-span-4 space-y-3">
           <div
-            className={`p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-4 ${
+            className={`p-3.5 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-4 ${
               activeZone.risk_level === "Critical"
-                ? "border-l-[#D9635C]"
+                ? "border-l-[#C93B32]"
                 : activeZone.risk_level === "High"
-                ? "border-l-[#D08A4A]"
+                ? "border-l-[#D97706]"
                 : activeZone.risk_level === "Moderate"
-                ? "border-l-[#C3A855]"
-                : "border-l-[#5B84A8]"
+                ? "border-l-[#F5C928]"
+                : "border-l-[#15965B]"
             } space-y-2`}
           >
             <div className="flex items-center justify-between">

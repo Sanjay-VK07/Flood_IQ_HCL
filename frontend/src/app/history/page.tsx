@@ -9,7 +9,7 @@ import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { Badge, bandFromScore, toneFromBand } from "@/components/Badge";
 import { Download } from "lucide-react";
 
-const STATUSES = ["All", "New", "Triaged", "In Review", "Team Assigned", "Acknowledged", "In Progress", "Resolved"];
+const STATUSES = ["All", "New", "Triaged", "In Review", "Team Assigned", "Acknowledged", "En Route", "In Progress", "Resolved"];
 
 function IncidentHistoryInner() {
   const searchParams = useSearchParams();
@@ -197,12 +197,12 @@ function IncidentHistoryInner() {
                   : "Unassigned";
                 const borderLeft =
                   band === "Critical"
-                    ? "border-l-[#D9635C]"
+                    ? "border-l-[#C93B32]"
                     : band === "High"
-                    ? "border-l-[#D08A4A]"
+                    ? "border-l-[#D97706]"
                     : band === "Moderate"
-                    ? "border-l-[#C3A855]"
-                    : "border-l-[#5B84A8]";
+                    ? "border-l-[#F5C928]"
+                    : "border-l-[#15965B]";
                 return (
                   <button
                     key={inc.incident_id}
@@ -247,7 +247,7 @@ function IncidentHistoryInner() {
                   </span>
                 </div>
 
-                <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#6B97BF] text-[12px] text-[var(--text-primary)]">
+                <div className="p-3.5 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[4px] border-l-[#15965B] text-[12px] text-[var(--text-primary)]">
                   <div>{selectedInc.description}</div>
                   <div className="text-[11px] text-[var(--text-secondary)] mt-1.5">
                     Location: <b>{selectedInc.location_text || "N/A"}</b> &middot; Affected:{" "}
@@ -255,15 +255,19 @@ function IncidentHistoryInner() {
                   </div>
                 </div>
 
-                <div className="relative pl-5 space-y-2.5 pt-1 before:content-[''] before:absolute before:left-[7px] before:top-3 before:bottom-3 before:w-[2px] before:bg-[#1E384D]">
+                <div className="relative pl-5 space-y-2.5 pt-1 before:content-[''] before:absolute before:left-[7px] before:top-3 before:bottom-3 before:w-[2px] before:bg-[var(--border-active)]">
                   {timeline.map((u) => {
                     const isResolved = u.new_status === "Resolved";
-                    const isAssigned = u.new_status === "Team Assigned" || u.new_status === "In Progress";
-                    const dotColor = isResolved ? "#5B84A8" : isAssigned ? "#3F6E9E" : "#6B97BF";
+                    const isFieldNote = u.update_type === "field_note";
+                    const isAssigned =
+                      u.new_status === "Team Assigned" ||
+                      u.new_status === "En Route" ||
+                      u.new_status === "In Progress";
+                    const dotColor = isResolved || isFieldNote ? "#15965B" : isAssigned ? "#F5C928" : "#123D2B";
                     return (
                       <div key={u.update_id} className="relative">
                         <span
-                          className="absolute -left-5 top-3.5 w-3.5 h-3.5 rounded-full border-2 border-[#09131D]"
+                          className="absolute -left-5 top-3.5 w-3.5 h-3.5 rounded-full border-2 border-[var(--bg-canvas)]"
                           style={{ backgroundColor: dotColor }}
                         />
                         <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
@@ -271,12 +275,18 @@ function IncidentHistoryInner() {
                             <span className="text-[10.5px] font-bold text-[var(--text-muted)]">
                               {u.updated_at.slice(0, 19).replace("T", " ")} UTC
                             </span>
-                            <Badge tone={isResolved ? "low" : isAssigned ? "accent" : "blue"}>
-                              {u.new_status || "Update"}
+                            <Badge tone={isResolved || isFieldNote ? "low" : isAssigned ? "accent" : "blue"}>
+                              {isFieldNote ? "Field Update" : u.new_status || "Update"}
                             </Badge>
                           </div>
                           <div className="text-[13px] font-bold text-[var(--text-primary)] mt-0.5">
-                            {u.old_status || "Created"} &rarr; <span className="text-[var(--accent)]">{u.new_status}</span>
+                            {isFieldNote ? (
+                              <>Field Note ({u.new_status === "In Progress" ? "On Scene" : u.new_status})</>
+                            ) : (
+                              <>
+                                {u.old_status || "Created"} &rarr; <span className="text-[var(--accent)]">{u.new_status}</span>
+                              </>
+                            )}
                           </div>
                           <div className="text-[12px] text-[var(--text-secondary)] mt-0.5">{u.note}</div>
                         </div>

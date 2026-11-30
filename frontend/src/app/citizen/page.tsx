@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Bell,
   Camera,
   CheckCircle2,
   ClipboardList,
@@ -15,6 +16,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  Menu,
   Mic,
   Minus,
   Phone,
@@ -25,7 +27,7 @@ import {
   Siren,
   Square,
   Trash2,
-  Waves,
+  UserCheck,
   WifiOff,
   X,
 } from "lucide-react";
@@ -34,6 +36,8 @@ import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { api } from "@/lib/api";
 import StatusStepper from "@/components/StatusStepper";
 import { IncidentLocationMap } from "@/components/IncidentLocationMap";
+import { HyderabadMap } from "@/components/HyderabadMap";
+import { HyQLogo } from "@/components/HyQBrand";
 import {
   CITIZEN_I18N,
   type CitizenLang,
@@ -102,12 +106,14 @@ const REPORT_TYPE_COPY: Record<CitizenLang, { label: string; emergency: string; 
 };
 
 const STATUS_BADGE: Record<string, string> = {
-  Triaged: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE] dark:bg-[#6B97BF]/15 dark:text-[#8AB4D8] dark:border-[#6B97BF]/40",
-  "In Review": "bg-[#FFFBEB] text-[#92400E] border-[#D8BB6A] dark:bg-[#C3A855]/15 dark:text-[#D8BB6A] dark:border-[#C3A855]/40",
-  "Team Assigned": "bg-[#F3E8FF] text-[#6B21A8] border-[#D8B4FE] dark:bg-[#A855F7]/15 dark:text-[#C084FC] dark:border-[#A855F7]/40",
-  Acknowledged: "bg-[#EFF4F9] text-[#1F4E79] border-[#C6D8E6] dark:bg-[#3F6E9E]/15 dark:text-[#9CC0E0] dark:border-[#3F6E9E]/40",
-  "In Progress": "bg-[#FFF7ED] text-[#9A3412] border-[#FDBA74] dark:bg-[#F97316]/15 dark:text-[#FB923C] dark:border-[#F97316]/40",
-  Resolved: "bg-[#EFF4F9] text-[#2C4E6B] border-[#BFD3E3] dark:bg-[#5B84A8]/15 dark:text-[#9CC0E0] dark:border-[#5B84A8]/40",
+  New: "bg-[#EEF2EE] text-[#495B50] border-[#CBD6CB] dark:bg-[#23352B] dark:text-[#A4B8AC] dark:border-[#375243]",
+  Triaged: "bg-[#FEF9E2] text-[#7A5B00] border-[#EED46D] dark:bg-[#F5C928]/18 dark:text-[#F5D65C] dark:border-[#F5C928]/45",
+  "In Review": "bg-[#FEF9E2] text-[#7A5B00] border-[#EED46D] dark:bg-[#F5C928]/18 dark:text-[#F5D65C] dark:border-[#F5C928]/45",
+  "Team Assigned": "bg-[#FFF7ED] text-[#9A4A0B] border-[#F6C78A] dark:bg-[#D97706]/20 dark:text-[#F5B76E] dark:border-[#D97706]/45",
+  Acknowledged: "bg-[#E8F1E7] text-[#123D2B] border-[#B6D2B2] dark:bg-[#15965B]/18 dark:text-[#7CE0AC] dark:border-[#15965B]/45",
+  "En Route": "bg-[#FEF9E2] text-[#7A5B00] border-[#D9B43A] dark:bg-[#F5C928]/25 dark:text-[#F5D65C] dark:border-[#F5C928]/50",
+  "In Progress": "bg-[#FEF2F2] text-[#991B1B] border-[#E7A9A4] dark:bg-[#C93B32]/20 dark:text-[#F29B95] dark:border-[#C93B32]/45",
+  Resolved: "bg-[#E8F5EE] text-[#0E683E] border-[#A5D9BE] dark:bg-[#15965B]/20 dark:text-[#5FD397] dark:border-[#15965B]/45",
 };
 
 // Plain-language "is help coming?" status for citizens, derived from the real
@@ -115,11 +121,13 @@ const STATUS_BADGE: Record<string, string> = {
 function helpStatus(status: string): { label: string; tone: "pending" | "active" | "done" } {
   switch (status) {
     case "Team Assigned":
-      return { label: "A response team has been assigned and is being dispatched to you.", tone: "active" };
+      return { label: "A response team has been assigned and is preparing dispatch.", tone: "active" };
     case "Acknowledged":
       return { label: "Your response team has acknowledged and is mobilizing.", tone: "active" };
+    case "En Route":
+      return { label: "Your response team is en route to your location.", tone: "active" };
     case "In Progress":
-      return { label: "A response team is responding / on-scene now.", tone: "active" };
+      return { label: "A response team is on-scene handling the incident now.", tone: "active" };
     case "Resolved":
       return { label: "Resolved — this incident has been marked complete.", tone: "done" };
     default:
@@ -128,9 +136,9 @@ function helpStatus(status: string): { label: string; tone: "pending" | "active"
 }
 
 const HELP_TONE: Record<string, string> = {
-  pending: "bg-[#FFFBEB] text-[#92400E] border-[#D8BB6A] dark:bg-[#C3A855]/12 dark:text-[#D8BB6A] dark:border-[#C3A855]/40",
-  active: "bg-[#EFF4F9] text-[#1F4E79] border-[#C6D8E6] dark:bg-[#3F6E9E]/12 dark:text-[#9CC0E0] dark:border-[#3F6E9E]/40",
-  done: "bg-[#EFF4F9] text-[#2C4E6B] border-[#BFD3E3] dark:bg-[#5B84A8]/12 dark:text-[#9CC0E0] dark:border-[#5B84A8]/40",
+  pending: "bg-[#FEF9E2] text-[#7A5B00] border-[#EED46D] dark:bg-[#F5C928]/15 dark:text-[#F5D65C] dark:border-[#F5C928]/40",
+  active: "bg-[#FFF7ED] text-[#9A4A0B] border-[#F6C78A] dark:bg-[#D97706]/15 dark:text-[#F5B76E] dark:border-[#D97706]/40",
+  done: "bg-[#E8F5EE] text-[#0E683E] border-[#A5D9BE] dark:bg-[#15965B]/15 dark:text-[#5FD397] dark:border-[#15965B]/40",
 };
 
 export default function CitizenPortalPage() {
@@ -138,6 +146,7 @@ export default function CitizenPortalPage() {
   const { user, logout } = useAuth();
 
   const [tab, setTab] = useState<CitizenTab>("overview");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [lang, setLang] = useState<CitizenLang>("en");
   const t = CITIZEN_I18N[lang];
   const [zones, setZones] = useState<ZoneRaw[]>([]);
@@ -678,34 +687,61 @@ export default function CitizenPortalPage() {
     { id: "safety" as const, label: t.tabs.safety, icon: ShieldCheck },
   ];
 
+  const activeNavTab = NAV_TABS.find((n) => n.id === tab) ?? NAV_TABS[0];
+
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-24 md:pb-12">
-      {/* Stitch Citizen Header */}
-      <header className="sticky top-0 z-30 bg-[var(--bg-rail)]/95 backdrop-blur border-b border-[var(--border-hairline)] px-4 py-3">
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-[8px] bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
-              <Waves className="w-4 h-4" />
-            </div>
+    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-20 md:pb-8">
+      {/* HyQ Horizontal Top Navigation Bar (restored horizontal Citizen layout) */}
+      <header className="sticky top-0 z-30 bg-[var(--bg-topbar)]/95 backdrop-blur border-b border-[var(--border-hairline)]">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+          {/* Left: HyQ Citizen Branding */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              className="md:hidden p-1.5 rounded-[7px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-primary)] cursor-pointer shrink-0"
+              aria-label={mobileNavOpen ? "Close citizen menu" : "Open citizen menu"}
+              aria-expanded={mobileNavOpen}
+            >
+              {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+            <HyQLogo variant="light" className="w-10 h-7 shrink-0" />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
-                  FloodIQ
+                <span className="text-[16px] font-extrabold tracking-tight text-[#123D2B] dark:text-[#5FD397] whitespace-nowrap">
+                  HyQ
                 </span>
-                <span className="px-2 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--accent)] text-[10px] font-bold uppercase whitespace-nowrap">
+                <span className="text-[13px] font-bold text-[var(--text-primary)] whitespace-nowrap hidden sm:inline">
+                  Hyderabad Citizen
+                </span>
+                <span className="px-2 py-0.5 rounded-[5px] bg-[#E8F1E7] dark:bg-[#193B2C] border border-[#B6D2B2] dark:border-[#2F6A4F] text-[#123D2B] dark:text-[#F5C928] text-[10px] font-bold uppercase whitespace-nowrap">
                   {t.portalTitle}
                 </span>
               </div>
-              <p className="hidden sm:block text-[11px] text-[var(--text-muted)] truncate">
-                {user
-                  ? `${user.full_name} · ${t.portalSubtitle}`
-                  : t.auth.guestNote}
+              <p className="hidden sm:block text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                {activeNavTab.label} · {user ? user.full_name : t.auth.guestNote}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 px-2 py-1 rounded-[6px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
+          {/* Right: Advisories, Language, Theme, Profile & Sign Out */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {advisories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setTab("overview")}
+                title={`${advisories.length} active municipal advisories`}
+                className="relative p-1.5 rounded-[7px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-primary)] cursor-pointer"
+                aria-label={`${advisories.length} active municipal advisories`}
+              >
+                <Bell className="w-3.5 h-3.5 text-[#D97706]" />
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#C93B32] text-white text-[9px] font-bold flex items-center justify-center">
+                  {advisories.length}
+                </span>
+              </button>
+            )}
+
+            <div className="flex items-center gap-1 px-2 py-1 rounded-[7px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
               <Globe className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <label htmlFor="citizen-lang-select" className="sr-only">
                 {t.languageLabel}
@@ -724,7 +760,20 @@ export default function CitizenPortalPage() {
                 ))}
               </select>
             </div>
+
             <ThemeToggle compact />
+
+            {/* User profile badge */}
+            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11.5px]">
+              <UserCheck className="w-3.5 h-3.5 text-[#15965B] shrink-0" />
+              <span className="font-semibold text-[var(--text-primary)] max-w-[130px] truncate">
+                {user ? user.full_name : "Guest Citizen"}
+              </span>
+              <span className="px-1.5 py-0.5 rounded-[4px] bg-[#123D2B] text-[#F5C928] text-[9px] font-bold uppercase">
+                {user ? "Citizen" : "Guest"}
+              </span>
+            </div>
+
             {user ? (
               <button
                 type="button"
@@ -732,15 +781,16 @@ export default function CitizenPortalPage() {
                   await logout();
                   router.replace("/login");
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] bg-[var(--bg-elevated)] hover:border-[var(--accent)] border border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-primary)] cursor-pointer"
+                aria-label={t.auth.logout}
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-3.5 h-3.5 text-[#123D2B] dark:text-[#F5C928]" />
                 <span className="hidden sm:inline">{t.auth.logout}</span>
               </button>
             ) : (
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] text-[11.5px] font-bold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-bold"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>{t.auth.signIn}</span>
@@ -748,259 +798,366 @@ export default function CitizenPortalPage() {
             )}
           </div>
         </div>
-      </header>
 
-      <main className="max-w-4xl mx-auto px-4 pt-4 space-y-4">
-        {/* Risk Advisory Strip */}
-        <div
-          className={`px-3 py-2 rounded-[8px] border flex items-center justify-between gap-2 text-[11.5px] font-bold ${
-            !liveForecastAvailable
-              ? "bg-[var(--bg-elevated)] border-[var(--border-active)] text-[var(--text-secondary)]"
-              : forecastCached
-              ? "bg-[#FFFBEB] dark:bg-[#C08A2E]/15 border-[#D8BB6A] dark:border-[#C08A2E]/45 text-[#92400E] dark:text-[#C08A2E]"
-              : highRiskCount > 0
-              ? "bg-[#FEF2F2] dark:bg-[#D9635C]/15 border-[#DCA8A3] dark:border-[#D9635C]/40 text-[#991B1B] dark:text-[#E5A099]"
-              : "bg-[#EFF4F9] dark:bg-[#5B84A8]/12 border-[#BFD3E3] dark:border-[#5B84A8]/40 text-[#2C4E6B] dark:text-[#9CC0E0]"
-          }`}
+        {/* Desktop & Tablet Horizontal Navigation Strip */}
+        <nav
+          aria-label="Citizen Portal Navigation"
+          className="hidden md:block bg-[#123D2B] border-t border-[#245740]"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                !liveForecastAvailable
-                  ? "bg-slate-400"
-                  : forecastCached
-                  ? "bg-[#C08A2E]"
-                  : highRiskCount > 0
-                  ? "bg-[#C0504A] dark:bg-[#D9635C]"
-                  : "bg-[#5B84A8]"
-              }`}
-            />
-            <span className="whitespace-normal sm:truncate">
-              {loadingRisk && riskZones.length === 0
-                ? "Checking live flood risk assessment..."
-                : !liveForecastAvailable
-                ? "Live weather temporarily unavailable — emergency reporting & tracking remain active"
-                : forecastCached
-                ? `Live weather temporarily unavailable — showing last available assessment${forecastFetchedAt ? ` (updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC)` : ""}`
-                : highRiskCount > 0
-                ? `FLOOD RISK ADVISORY: ${highRiskCount} OF ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT HIGH/CRITICAL RISK`
-                : `FLOOD RISK ADVISORY: ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT LOW/MODERATE RISK`}
-            </span>
-          </div>
-          <span className="shrink-0 font-mono">
-            {liveForecastAvailable && topZone ? `${topZone.rainfall_mm} mm` : "—"}
-          </span>
-        </div>
-
-        <Link
-          href="/citizen/offline"
-          className="flex items-center gap-2 px-3 py-2 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[11.5px] font-semibold text-[var(--text-primary)]"
-        >
-          <WifiOff className="w-4 h-4 text-[var(--accent)] shrink-0" />
-          <span className="min-w-0">
-            No network or tower? Send a report by SMS from the low-network page.
-          </span>
-          <span className="ml-auto shrink-0 text-[var(--accent)]">Open</span>
-        </Link>
-
-        {advisories.length > 0 && (
-          <div className="space-y-2">
-            {advisories.map((adv) => {
-              const tone =
-                adv.severity === "Emergency"
-                  ? "bg-[#FEF2F2] dark:bg-[#D9635C]/15 border-[#DCA8A3] dark:border-[#D9635C]/50 text-[#991B1B] dark:text-[#E5A099]"
-                  : adv.severity === "Warning"
-                  ? "bg-[#FFFBEB] dark:bg-[#C08A2E]/15 border-[#D8BB6A] dark:border-[#C08A2E]/45 text-[#92400E] dark:text-[#C08A2E]"
-                  : "bg-[#EFF4F9] dark:bg-[#3F6E9E]/12 border-[#C6D8E6] dark:border-[#3F6E9E]/40 text-[#1F4E79] dark:text-[#9CC0E0]";
+          <div className="w-full px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-2 overflow-x-auto">
+            {NAV_TABS.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
               return (
-                <div key={adv.advisory_id} className={`p-3 rounded-[8px] border ${tone}`}>
-                  <div className="flex items-center gap-2 text-[12.5px] font-bold">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span className="uppercase tracking-wide text-[10.5px]">{adv.severity} · Official Advisory</span>
-                    <span className="ml-auto text-[10px] font-normal opacity-80">
-                      {adv.zone_id === "all" ? "All zones" : adv.zone_id}
-                    </span>
-                  </div>
-                  <div className="text-[13px] font-bold mt-1">{adv.title}</div>
-                  <div className="text-[12px] mt-0.5 font-medium opacity-90">{adv.message}</div>
-                </div>
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-[8px] text-[12.5px] whitespace-nowrap transition-colors border cursor-pointer shrink-0 ${
+                    active
+                      ? "bg-[#1A563D] border-[#F5C928]/80 text-[#F5C928] font-bold shadow-2xs"
+                      : "border-transparent text-[#D3E4D8] hover:bg-[#194E38] hover:text-white font-medium"
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#F5C928]" : "text-[#9DC3AD]"}`} />
+                  <span>{item.label}</span>
+                </button>
               );
             })}
-          </div>
-        )}
 
-        {/* Tablet / Desktop Top Tab Bar */}
-        <nav className="hidden md:flex gap-1.5 bg-[var(--bg-panel)] p-1.5 rounded-[10px] border border-[var(--border-hairline)]">
-          {NAV_TABS.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-[7px] text-[12px] font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? "bg-[var(--accent)] text-[var(--accent-fg)] font-bold"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+            <span className="h-5 w-px bg-[#2C654B] mx-1 shrink-0" aria-hidden="true" />
+
+            <Link
+              href="/citizen/offline"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] border border-[#2C654B] bg-[#184833] hover:border-[#F5C928] text-[12.5px] font-semibold text-[#E8F1E7] whitespace-nowrap shrink-0"
+            >
+              <WifiOff className="w-3.5 h-3.5 text-[#F5C928] shrink-0" />
+              <span>Low-Network SMS Mode</span>
+            </Link>
+          </div>
         </nav>
 
-        {/* TAB 1: CITIZEN FLOOD DASHBOARD (Matches Stitch Light & Dark) */}
-        {tab === "overview" && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Zone Flood Advisory Card (separated by risk level / cached / unavailable state) */}
-              {(() => {
-                const isInitialLoading = loadingRisk && riskZones.length === 0;
-                const cardStyle = isInitialLoading
-                  ? "bg-[#1E293B] text-white border border-slate-600"
-                  : !liveForecastAvailable
-                  ? "bg-[#1E293B] text-white border border-slate-600"
-                  : forecastCached
-                  ? "bg-[#1E293B] text-white border border-amber-400/60"
-                  : topZone?.risk_level === "Critical"
-                  ? "bg-[#C0504A] text-white"
-                  : topZone?.risk_level === "High"
-                  ? "bg-[#D97706] text-white"
-                  : topZone?.risk_level === "Moderate"
-                  ? "bg-[#B45309] text-white"
-                  : "bg-[#1F4E79] text-white";
-
-                const statusLabel = isInitialLoading
-                  ? "Checking forecast..."
-                  : !liveForecastAvailable
-                  ? "No live assessment available"
-                  : forecastCached
-                  ? "Cached Assessment"
-                  : "Open-Meteo Live Forecast";
-
-                return (
-                  <div className={`rounded-[12px] p-5 space-y-3 shadow-sm ${cardStyle}`}>
-                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-[0.06em]">
-                      <span className="px-2 py-0.5 rounded bg-white/15">Zone Risk Advisory</span>
-                      <span>{statusLabel}</span>
-                    </div>
-                    <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-                      <div>
-                        <h1 className="text-[18px] font-bold leading-snug">
-                          {isInitialLoading
-                            ? "Loading Hyderabad flood assessment"
-                            : topZone
-                            ? `${topZone.zone_name}: ${topZone.risk_level} Flood Risk`
-                            : "Live weather temporarily unavailable"}
-                        </h1>
-                        <p className="text-[12.5px] text-white/90 mt-1">
-                          {isInitialLoading ? (
-                            "Fetching latest Open-Meteo rainfall forecast for all 5 assessment zones..."
-                          ) : topZone ? (
-                            forecastCached ? (
-                              <>
-                                Live weather temporarily unavailable — showing last available assessment (
-                                {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast
-                                {forecastFetchedAt ? `, last updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC` : ""}).
-                              </>
-                            ) : (
-                              <>
-                                Estimated risk index is {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast rainfall
-                                {forecastFetchedAt ? ` (last updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC)` : ""}.
-                              </>
-                            )
-                          ) : (
-                            "Live forecast updates could not be retrieved right now. Emergency reporting, safety guidance, and incident tracking remain active."
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/20 text-[12px]">
-                      <div>
-                        <div className="text-[10px] uppercase text-white/80 font-bold">Highest Zone</div>
-                        <div className="font-bold text-[15px]">
-                          {topZone ? `${topZone.risk_score}/100` : "No assessment"}
-                        </div>
-                      </div>
-                      <div className="flex items-end justify-between gap-2">
-                        <div>
-                          <div className="text-[10px] uppercase text-white/80 font-bold">24h Forecast</div>
-                          <div className="font-bold text-[15px]">
-                            {liveForecastAvailable && topZone ? `${topZone.rainfall_mm} mm` : "Unavailable"}
-                          </div>
-                        </div>
-                        {(!liveForecastAvailable || forecastCached) && (
-                          <button
-                            type="button"
-                            onClick={() => void loadBaseData()}
-                            disabled={loadingRisk}
-                            className="px-2.5 py-1 rounded-[6px] bg-white/15 hover:bg-white/25 border border-white/25 text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                          >
-                            {loadingRisk ? "Retrying..." : "Retry"}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Priority SOS Line CTA Card (Matches Stitch Teal Card) */}
-              <div className="rounded-[12px] p-5 bg-[#00685F] dark:bg-[#0D4F49] text-white flex flex-col justify-between space-y-4 shadow-sm">
-                <div className="space-y-2">
-                  <span className="inline-block px-2 py-0.5 rounded bg-[#C0504A] text-white text-[10px] font-bold uppercase tracking-wider">
-                    Priority SOS Line
-                  </span>
-                  <h2 className="text-[20px] font-bold leading-tight">
-                    Report Flooding &amp; Request Aid
-                  </h2>
-                  <p className="text-[12.5px] text-white/90">
-                    Direct pipeline to Municipal Authority Operations &amp; Emergency Response Teams.
-                  </p>
-                </div>
+        {/* Compact Mobile Dropdown Menu */}
+        {mobileNavOpen && (
+          <nav
+            aria-label="Mobile Citizen Navigation"
+            className="md:hidden bg-[#123D2B] border-t border-[#245740] px-4 py-3 space-y-1.5"
+          >
+            {NAV_TABS.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(item.id);
+                    setMobileNavOpen(false);
+                  }}
+                  aria-current={active ? "page" : undefined}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-[12.5px] border cursor-pointer text-left ${
+                    active
+                      ? "bg-[#1A563D] border-[#F5C928]/80 text-[#F5C928] font-bold"
+                      : "border-transparent text-[#D3E4D8] hover:bg-[#194E38] hover:text-white font-medium"
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#F5C928]" : "text-[#9DC3AD]"}`} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+            <Link
+              href="/citizen/offline"
+              onClick={() => setMobileNavOpen(false)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[8px] border border-[#2C654B] bg-[#184833] text-[12.5px] font-semibold text-[#E8F1E7]"
+            >
+              <WifiOff className="w-4 h-4 text-[#F5C928] shrink-0" />
+              <span>Low-Network SMS Mode</span>
+            </Link>
+            <div className="pt-2 mt-2 border-t border-[#255A42] flex items-center justify-between gap-2 text-[11.5px] text-[#E8F1E7]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <UserCheck className="w-3.5 h-3.5 text-[#F5C928] shrink-0" />
+                <span className="truncate font-semibold">{user ? user.full_name : "Guest Citizen"}</span>
+              </div>
+              {user ? (
                 <button
                   type="button"
-                  onClick={() => setTab("report")}
-                  className="w-full py-3 px-4 rounded-[8px] bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[13.5px] font-bold flex items-center justify-between transition-colors cursor-pointer"
+                  onClick={async () => {
+                    setMobileNavOpen(false);
+                    await logout();
+                    router.replace("/login");
+                  }}
+                  className="px-2.5 py-1 rounded-[6px] bg-[#184833] border border-[#2E6B4F] text-[11px] font-semibold cursor-pointer"
                 >
-                  <span>Submit Emergency Report</span>
-                  <span>→</span>
+                  {t.auth.logout}
                 </button>
-              </div>
+              ) : (
+                <Link
+                  href="/login"
+                  className="px-2.5 py-1 rounded-[6px] bg-[#F5C928] text-[#111A17] text-[11px] font-bold"
+                >
+                  {t.auth.signIn}
+                </Link>
+              )}
             </div>
+          </nav>
+        )}
+      </header>
 
-            {/* Rapid Emergency Desks */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                  Rapid Emergency Desks
-                </span>
-                <span className="text-[11px] font-semibold text-[var(--accent)]">Telangana emergency numbers · Tap to call</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2.5">
-                {[
-                  { num: "108", label: "Ambulance" },
-                  { num: "101", label: "Fire & Rescue" },
-                  { num: "100", label: "Police" },
-                ].map((d) => (
-                  <a
-                    key={d.num}
-                    href={`tel:${d.num}`}
-                    aria-label={`Call ${d.label} at ${d.num}`}
-                    style={{ boxShadow: "var(--card-shadow)" }}
-                    className="block p-3 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-center space-y-1 hover:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                  >
-                    <Phone className="w-4 h-4 mx-auto text-[var(--accent)]" />
-                    <div className="text-[15px] font-bold text-[var(--text-primary)]">{d.num}</div>
-                    <div className="text-[11px] text-[var(--text-muted)]">{d.label}</div>
-                  </a>
-                ))}
-              </div>
+      <main className="w-full px-4 sm:px-6 lg:px-8 pt-5 space-y-5">
+          {/* Risk Advisory Strip */}
+          <div
+            className={`px-3.5 py-2.5 rounded-[10px] border flex items-center justify-between gap-2 text-[11.5px] font-bold ${
+              !liveForecastAvailable
+                ? "bg-[var(--bg-elevated)] border-[var(--border-active)] text-[var(--text-secondary)]"
+                : forecastCached
+                ? "bg-[#FEF9E2] dark:bg-[#F5C928]/15 border-[#EED46D] dark:border-[#F5C928]/45 text-[#7A5B00] dark:text-[#F5D65C]"
+                : highRiskCount > 0
+                ? "bg-[#FEF2F2] dark:bg-[#C93B32]/15 border-[#E7A9A4] dark:border-[#C93B32]/40 text-[#991B1B] dark:text-[#F29B95]"
+                : "bg-[#E8F5EE] dark:bg-[#15965B]/15 border-[#A5D9BE] dark:border-[#15965B]/40 text-[#0E683E] dark:text-[#5FD397]"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  !liveForecastAvailable
+                    ? "bg-[#5A6E62]"
+                    : forecastCached
+                    ? "bg-[#F5C928]"
+                    : highRiskCount > 0
+                    ? "bg-[#C93B32]"
+                    : "bg-[#15965B]"
+                }`}
+              />
+              <span className="whitespace-normal sm:truncate">
+                {loadingRisk && riskZones.length === 0
+                  ? "Checking live flood risk assessment..."
+                  : !liveForecastAvailable
+                  ? "Live weather temporarily unavailable — emergency reporting & tracking remain active"
+                  : forecastCached
+                  ? `Live weather temporarily unavailable — showing last available assessment${forecastFetchedAt ? ` (updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC)` : ""}`
+                  : highRiskCount > 0
+                  ? `FLOOD RISK ADVISORY: ${highRiskCount} OF ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT HIGH/CRITICAL RISK`
+                  : `FLOOD RISK ADVISORY: ${riskZones.length || zones.length || 5} HYDERABAD ZONES AT LOW/MODERATE RISK`}
+              </span>
             </div>
+            <span className="shrink-0 font-mono">
+              {liveForecastAvailable && topZone ? `${topZone.rainfall_mm} mm` : "—"}
+            </span>
+          </div>
+
+          <Link
+            href="/citizen/offline"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] hover:border-[var(--accent)] text-[12px] font-semibold text-[var(--text-primary)] shadow-2xs"
+          >
+            <WifiOff className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <span className="min-w-0">
+              No network or tower? Send a report by SMS from the low-network page.
+            </span>
+            <span className="ml-auto shrink-0 text-[var(--accent)] font-bold">Open →</span>
+          </Link>
+
+          {advisories.length > 0 && (
+            <div className="space-y-2">
+              {advisories.map((adv) => {
+                const tone =
+                  adv.severity === "Emergency"
+                    ? "bg-[#FEF2F2] dark:bg-[#C93B32]/18 border-[#E7A9A4] dark:border-[#C93B32]/50 text-[#991B1B] dark:text-[#F29B95]"
+                    : adv.severity === "Warning"
+                    ? "bg-[#FEF9E2] dark:bg-[#F5C928]/15 border-[#EED46D] dark:border-[#F5C928]/45 text-[#7A5B00] dark:text-[#F5D65C]"
+                    : "bg-[#E8F5EE] dark:bg-[#15965B]/15 border-[#A5D9BE] dark:border-[#15965B]/40 text-[#0E683E] dark:text-[#5FD397]";
+                return (
+                  <div key={adv.advisory_id} className={`p-3.5 rounded-[10px] border ${tone}`}>
+                    <div className="flex items-center gap-2 text-[12.5px] font-bold">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span className="uppercase tracking-wide text-[10.5px]">{adv.severity} · Official Advisory</span>
+                      <span className="ml-auto text-[10px] font-normal opacity-80">
+                        {adv.zone_id === "all" ? "All zones" : adv.zone_id}
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] font-bold mt-1">{adv.title}</div>
+                    <div className="text-[12px] mt-0.5 font-medium opacity-90">{adv.message}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Advisories */}
+
+          {/* TAB 1: CITIZEN OVERVIEW DASHBOARD */}
+          {tab === "overview" && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {/* Zone Flood Advisory Card */}
+                {(() => {
+                  const isInitialLoading = loadingRisk && riskZones.length === 0;
+                  const cardStyle = isInitialLoading
+                    ? "bg-[#192A22] text-white border border-[#2F4E3F]"
+                    : !liveForecastAvailable
+                    ? "bg-[#192A22] text-white border border-[#2F4E3F]"
+                    : forecastCached
+                    ? "bg-[#1C2A22] text-white border border-[#F5C928]/60"
+                    : topZone?.risk_level === "Critical"
+                    ? "bg-[#A82B24] text-white border border-[#C93B32]"
+                    : topZone?.risk_level === "High"
+                    ? "bg-[#B85F0A] text-white border border-[#D97706]"
+                    : topZone?.risk_level === "Moderate"
+                    ? "bg-[#8F6808] text-white border border-[#F5C928]/70"
+                    : "bg-[#123D2B] text-white border border-[#256347]";
+
+                  const statusLabel = isInitialLoading
+                    ? "Checking forecast..."
+                    : !liveForecastAvailable
+                    ? "No live assessment available"
+                    : forecastCached
+                    ? "Cached Assessment"
+                    : "Open-Meteo Live Forecast";
+
+                  return (
+                    <div className={`rounded-[14px] p-5 space-y-3 shadow-sm ${cardStyle}`}>
+                      <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-[0.06em]">
+                        <span className="px-2.5 py-0.5 rounded-full bg-white/15">Zone Risk Advisory</span>
+                        <span className="text-[#F5C928]">{statusLabel}</span>
+                      </div>
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[#F5C928]" />
+                        <div>
+                          <h1 className="text-[18px] font-bold leading-snug">
+                            {isInitialLoading
+                              ? "Loading Hyderabad flood assessment"
+                              : topZone
+                              ? `${topZone.zone_name}: ${topZone.risk_level} Flood Risk`
+                              : "Live weather temporarily unavailable"}
+                          </h1>
+                          <p className="text-[12.5px] text-white/90 mt-1">
+                            {isInitialLoading ? (
+                              "Fetching latest Open-Meteo rainfall forecast for all 5 assessment zones..."
+                            ) : topZone ? (
+                              forecastCached ? (
+                                <>
+                                  Live weather temporarily unavailable — showing last available assessment (
+                                  {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast
+                                  {forecastFetchedAt ? `, last updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC` : ""}).
+                                </>
+                              ) : (
+                                <>
+                                  Estimated risk index is {topZone.risk_score}/100 under {topZone.rainfall_mm} mm 24h forecast rainfall
+                                  {forecastFetchedAt ? ` (last updated ${forecastFetchedAt.slice(0, 16).replace("T", " ")} UTC)` : ""}.
+                                </>
+                              )
+                            ) : (
+                              "Live forecast updates could not be retrieved right now. Emergency reporting, safety guidance, and incident tracking remain active."
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/20 text-[12px]">
+                        <div>
+                          <div className="text-[10px] uppercase text-white/80 font-bold">Highest Zone</div>
+                          <div className="font-bold text-[15px]">
+                            {topZone ? `${topZone.risk_score}/100` : "No assessment"}
+                          </div>
+                        </div>
+                        <div className="flex items-end justify-between gap-2">
+                          <div>
+                            <div className="text-[10px] uppercase text-white/80 font-bold">24h Forecast</div>
+                            <div className="font-bold text-[15px]">
+                              {liveForecastAvailable && topZone ? `${topZone.rainfall_mm} mm` : "Unavailable"}
+                            </div>
+                          </div>
+                          {(!liveForecastAvailable || forecastCached) && (
+                            <button
+                              type="button"
+                              onClick={() => void loadBaseData()}
+                              disabled={loadingRisk}
+                              className="px-2.5 py-1 rounded-[6px] bg-white/15 hover:bg-white/25 border border-white/25 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                            >
+                              {loadingRisk ? "Retrying..." : "Retry"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Prominent Priority SOS CTA Card */}
+                <div className="rounded-[14px] p-5 bg-[#123D2B] border border-[#2A684C] text-white flex flex-col justify-between space-y-4 shadow-sm">
+                  <div className="space-y-2">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#C93B32] text-white text-[10px] font-bold uppercase tracking-wider">
+                      Priority SOS Line
+                    </span>
+                    <h2 className="text-[20px] font-bold leading-tight">
+                      Report Flooding &amp; Request Aid
+                    </h2>
+                    <p className="text-[12.5px] text-[#D3E4D8]">
+                      Direct pipeline to Hyderabad Municipal Authority Operations &amp; Emergency Response Teams.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab("report")}
+                    className="w-full py-3 px-4 rounded-[10px] bg-[#F5C928] hover:bg-[#FFD743] text-[#111A17] text-[13.5px] font-extrabold flex items-center justify-between transition-colors cursor-pointer shadow-xs"
+                  >
+                    <span>Submit Emergency Report</span>
+                    <span>→</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Interactive Hyderabad Flood-Risk Map */}
+              {riskZones.length > 0 && (
+                <div
+                  style={{ boxShadow: "var(--card-shadow)" }}
+                  className="rounded-[14px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] p-4 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-[15px] font-bold text-[var(--text-primary)]">
+                        Hyderabad Nearby Flood-Risk Map
+                      </h2>
+                      <p className="text-[11.5px] text-[var(--text-muted)]">
+                        Interactive Musi River &amp; catchment zones. Tap any marker for details.
+                      </p>
+                    </div>
+                    <Badge tone="accent">{riskZones.length} Active Zones</Badge>
+                  </div>
+                  <HyderabadMap zones={riskZones} height={310} showEntitiesLegend={false} />
+                </div>
+              )}
+
+              {/* Rapid Emergency Desks */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                    Rapid Emergency Desks
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--accent)]">
+                    Telangana emergency numbers · Tap to call
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  {[
+                    { num: "108", label: "Ambulance" },
+                    { num: "101", label: "Fire & Rescue" },
+                    { num: "100", label: "Police" },
+                  ].map((d) => (
+                    <a
+                      key={d.num}
+                      href={`tel:${d.num}`}
+                      aria-label={`Call ${d.label} at ${d.num}`}
+                      style={{ boxShadow: "var(--card-shadow)" }}
+                      className="block p-3.5 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-center space-y-1 hover:border-[var(--accent)] transition-colors"
+                    >
+                      <Phone className="w-4 h-4 mx-auto text-[var(--accent)]" />
+                      <div className="text-[16px] font-bold text-[var(--text-primary)]">{d.num}</div>
+                      <div className="text-[11px] text-[var(--text-muted)]">{d.label}</div>
+                    </a>
+                  ))}
+                </div>
+              </div>
 
             {/* Neighborhood Live Status (Real Backend Zone Data) */}
             <div
@@ -1161,8 +1318,8 @@ export default function CitizenPortalPage() {
             </div>
 
             {submittedReceipt && (
-              <div className="p-4 rounded-[10px] bg-[#EFF4F9] dark:bg-[#5B84A8]/10 border border-[#BFD3E3] dark:border-[#5B84A8]/40 space-y-2.5">
-                <div className="flex items-center gap-2 text-[#2C4E6B] dark:text-[#9CC0E0] font-bold text-[14px]">
+              <div className="p-4 rounded-[10px] bg-[#E8F5EE] dark:bg-[#15965B]/15 border border-[#A5D9BE] dark:border-[#15965B]/45 space-y-2.5">
+                <div className="flex items-center gap-2 text-[#0E683E] dark:text-[#5FD397] font-bold text-[14px]">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{t.report.receiptTitle}</span>
                 </div>
@@ -1480,10 +1637,10 @@ export default function CitizenPortalPage() {
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {([
-                    { key: "Critical", color: "#D9635C", hint: "Life-threatening" },
-                    { key: "High", color: "#D08A4A", hint: "Serious, urgent" },
-                    { key: "Medium", color: "#C3A855", hint: "Needs attention" },
-                    { key: "Low", color: "#5B84A8", hint: "Minor / advisory" },
+                    { key: "Critical", color: "#C93B32", hint: "Life-threatening" },
+                    { key: "High", color: "#D97706", hint: "Serious, urgent" },
+                    { key: "Medium", color: "#F5C928", hint: "Needs attention" },
+                    { key: "Low", color: "#15965B", hint: "Minor / advisory" },
                   ] as const).map((u) => {
                     const active = reportedUrgency === u.key;
                     return (
@@ -1583,7 +1740,7 @@ export default function CitizenPortalPage() {
 
                 {voicePreviewUrl && (
                   <div className="space-y-1.5 pt-1">
-                    <div className="text-[11.5px] font-semibold text-[#2C4E6B] dark:text-[#9CC0E0]">
+                    <div className="text-[11.5px] font-semibold text-[#0E683E] dark:text-[#5FD397]">
                       {t.report.voiceReady} ({voiceDurationSec}s)
                     </div>
                     <audio controls src={voicePreviewUrl} className="w-full h-9" />
@@ -1720,7 +1877,7 @@ export default function CitizenPortalPage() {
               <button
                 type="submit"
                 disabled={submitting || isRecording}
-                className="w-full py-3 rounded-[8px] bg-[#C0504A] hover:bg-[#B91C1C] text-white text-[13.5px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full py-3 rounded-[10px] bg-[#C93B32] hover:bg-[#AA2E26] text-white text-[13.5px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? t.report.submittingBtn : t.report.submitBtn}
               </button>
@@ -1847,7 +2004,7 @@ export default function CitizenPortalPage() {
                       <button
                         type="button"
                         onClick={() => void toggleTimeline(inc.incident_id)}
-                        className="text-[12px] text-[var(--blue)] font-semibold flex items-center gap-1 cursor-pointer"
+                        className="text-[12px] text-[var(--accent)] font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <Clock className="w-3.5 h-3.5" />
                         <span>{tl ? "Hide Status Timeline" : "View Status Timeline"}</span>
@@ -1979,36 +2136,65 @@ export default function CitizenPortalPage() {
 
         {/* TAB 5: SAFETY & PREPAREDNESS */}
         {tab === "safety" && (
-          <div
-            style={{ boxShadow: "var(--card-shadow)" }}
-            className="rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] p-5 space-y-3"
-          >
-            <h2 className="text-[16px] font-bold text-[var(--text-primary)]">
-              Citizen Flood Safety &amp; Preparedness
-            </h2>
-            <ul className="space-y-2.5 text-[13px] text-[var(--text-secondary)] list-disc pl-5">
-              <li>
-                Move elderly residents, children, and medical supplies to upper floors before water
-                rises.
-              </li>
-              <li>
-                Avoid walking or driving through moving floodwater or near downed power lines.
-              </li>
-              <li>
-                Keep emergency contacts, drinking water, flashlights, and medications in a
-                waterproof kit.
-              </li>
-              <li>
-                If trapped, submit a Water Rescue report immediately with exact landmark and people
-                count.
-              </li>
-            </ul>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              style={{ boxShadow: "var(--card-shadow)" }}
+              className="rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] p-5 space-y-3"
+            >
+              <h2 className="text-[16px] font-bold text-[var(--text-primary)]">
+                Citizen Flood Safety &amp; Preparedness
+              </h2>
+              <ul className="space-y-2.5 text-[13px] text-[var(--text-secondary)] list-disc pl-5">
+                <li>
+                  Move elderly residents, children, and medical supplies to upper floors before water
+                  rises.
+                </li>
+                <li>
+                  Avoid walking or driving through moving floodwater or near downed power lines.
+                </li>
+                <li>
+                  Keep emergency contacts, drinking water, flashlights, and medications in a
+                  waterproof kit.
+                </li>
+                <li>
+                  If trapped, submit a Water Rescue report immediately with exact landmark and people
+                  count.
+                </li>
+              </ul>
+            </div>
+            <div
+              style={{ boxShadow: "var(--card-shadow)" }}
+              className="rounded-[12px] bg-[#123D2B] text-white border border-[#255A42] p-5 space-y-3"
+            >
+              <h2 className="text-[16px] font-bold text-[#F5C928]">
+                Hyderabad Emergency Helplines
+              </h2>
+              <p className="text-[12.5px] text-[#D3E4D8]">
+                Toll-free emergency services active 24x7 across Greater Hyderabad.
+              </p>
+              <div className="grid grid-cols-3 gap-2.5 pt-1">
+                {[
+                  { num: "108", label: "Ambulance" },
+                  { num: "101", label: "Fire & Rescue" },
+                  { num: "100", label: "Police" },
+                ].map((d) => (
+                  <a
+                    key={d.num}
+                    href={`tel:${d.num}`}
+                    className="p-3 rounded-[10px] bg-[#1A523B] border border-[#2F6E51] hover:border-[#F5C928] text-center space-y-0.5"
+                  >
+                    <div className="text-[16px] font-bold text-[#F5C928]">{d.num}</div>
+                    <div className="text-[11px] text-[#E8F1E7]">{d.label}</div>
+                  </a>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (Matches Stitch Citizen Dashboard) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--bg-rail)] border-t border-[var(--border-hairline)] grid grid-cols-5 py-1.5 px-1">
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#123D2B] border-t border-[#255A42] grid grid-cols-5 py-1.5 px-1 text-white">
         {NAV_TABS.slice(0, 4).map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -2017,18 +2203,18 @@ export default function CitizenPortalPage() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-[6px] text-[10px] font-semibold ${
-                active ? "text-[var(--accent)] font-bold" : "text-[var(--text-muted)]"
+              className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-[6px] text-[10px] font-semibold cursor-pointer ${
+                active ? "text-[#F5C928] font-bold" : "text-[#C5D8CB]"
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span>{item.label}</span>
+              <span className="truncate max-w-[64px]">{item.label}</span>
             </button>
           );
         })}
         <Link
           href="/login"
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-[6px] text-[10px] font-semibold text-[var(--text-muted)]"
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-[6px] text-[10px] font-semibold text-[#C5D8CB]"
         >
           <Repeat className="w-4 h-4" />
           <span>Portals</span>

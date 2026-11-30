@@ -134,7 +134,7 @@ export default function SystemInfoPage() {
 
       {/* Machine Learning Multi-Model Comparison & Evaluation */}
       {ml?.available && models && (
-        <div className="p-4 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#5B84A8] space-y-3">
+        <div style={{ boxShadow: "var(--card-shadow)" }} className="p-4 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[4px] border-l-[#15965B] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2">
             <div>
               <h2 className="text-[14px] font-bold text-[var(--text-primary)]">
@@ -174,7 +174,7 @@ export default function SystemInfoPage() {
                   const isSelected = row.key === "ensemble_rf_xgb";
                   const cm = m.confusion_matrix;
                   return (
-                    <tr key={row.key} className={isSelected ? "bg-[#5B84A8]/10 font-medium" : ""}>
+                    <tr key={row.key} className={isSelected ? "bg-[#15965B]/12 font-medium" : ""}>
                       <td className="py-2.5 pr-3 text-[var(--text-primary)] whitespace-nowrap">
                         {row.name}
                       </td>
@@ -246,9 +246,9 @@ export default function SystemInfoPage() {
                       |SHAP|: <b className="text-[var(--text-primary)]">{feat.mean_abs_shap.toFixed(4)}</b>
                     </span>
                   </div>
-                  <div className="h-1.5 w-full rounded-[2px] bg-[#0E2030] overflow-hidden">
+                  <div className="h-1.5 w-full rounded-[2px] bg-[var(--bg-canvas)] overflow-hidden">
                     <div
-                      className="h-full rounded-[2px] bg-[#5B84A8]"
+                      className="h-full rounded-[2px] bg-[var(--accent)]"
                       style={{ width: `${pct}%` }}
                     />
                   </div>

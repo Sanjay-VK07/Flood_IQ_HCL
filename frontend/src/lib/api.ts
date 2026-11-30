@@ -16,6 +16,7 @@ import type {
   Incident,
   IncidentUpdate,
   LoginResponse,
+  MissionActionType,
   PreparednessActionItem,
   PreparednessChecklist,
   PriorityBreakdown,
@@ -44,9 +45,17 @@ export function getApiBase(): string {
     return configured;
   }
   if (typeof window !== "undefined" && window.location?.hostname) {
-    // Behind standard HTTP/HTTPS ports (e.g. Render / reverse proxy), use same-origin
-    if (window.location.port === "" || window.location.port === "80" || window.location.port === "443") {
+    // Behind standard HTTP/HTTPS ports (e.g. Render / reverse proxy) or bundled FastAPI port 8001, use same-origin
+    if (
+      window.location.port === "" ||
+      window.location.port === "80" ||
+      window.location.port === "443" ||
+      window.location.port === "8001"
+    ) {
       return "";
+    }
+    if (window.location.port === "3001") {
+      return `${window.location.protocol}//${window.location.hostname}:8001`;
     }
     return `${window.location.protocol}//${window.location.hostname}:8000`;
   }
@@ -77,6 +86,15 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+export class ApiHttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiHttpError";
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getStoredToken();
   const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
@@ -100,7 +118,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore non-JSON error
     }
-    throw new Error(message);
+    throw new ApiHttpError(res.status, message);
   }
 
   return res.json() as Promise<T>;
@@ -271,12 +289,29 @@ export const api = {
       }
     ),
 
-  updateStatus: (id: string, status: string, note?: string) =>
+  updateStatus: (id: string, status: string, note?: string, clientUpdateId?: string) =>
     request<{ incident: Incident; timeline: IncidentUpdate[] }>(
       `/api/incidents/${encodeURIComponent(id)}/status`,
       {
         method: "PATCH",
-        body: JSON.stringify({ status, note }),
+        body: JSON.stringify({ status, note, client_update_id: clientUpdateId }),
+      }
+    ),
+
+  missionAction: (
+    id: string,
+    payload: {
+      action: MissionActionType;
+      note?: string;
+      confirm_resolution?: boolean;
+      client_update_id?: string;
+    }
+  ) =>
+    request<{ incident: Incident; timeline: IncidentUpdate[] }>(
+      `/api/incidents/${encodeURIComponent(id)}/mission`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
       }
     ),
 

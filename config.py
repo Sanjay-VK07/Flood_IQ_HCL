@@ -142,6 +142,7 @@ INCIDENT_STATUSES: list[str] = [
     "In Review",
     "Team Assigned",
     "Acknowledged",
+    "En Route",
     "In Progress",
     "Resolved",
 ]
@@ -152,7 +153,8 @@ STATUS_TRANSITIONS: dict[str, list[str]] = {
     "Triaged":       ["In Review"],
     "In Review":     ["Team Assigned", "Resolved"],
     "Team Assigned": ["Acknowledged", "In Progress", "In Review"],
-    "Acknowledged":  ["In Progress", "In Review"],
+    "Acknowledged":  ["En Route", "In Progress", "In Review"],
+    "En Route":      ["In Progress", "In Review"],
     "In Progress":   ["Resolved", "In Review"],
     "Resolved":      [],
 }

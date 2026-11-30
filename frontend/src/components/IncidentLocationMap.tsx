@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 const IncidentLocationMapInner = dynamic(() => import("./IncidentLocationMapInner"), {
   ssr: false,
   loading: () => (
-    <div className="h-[200px] rounded-[8px] border border-[var(--border-hairline)] bg-[#0D1C28] flex items-center justify-center text-[12px] text-[#A8BDCB]">
+    <div className="h-[200px] rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] flex items-center justify-center text-[12px] text-[var(--text-secondary)]">
       Loading map...
     </div>
   ),

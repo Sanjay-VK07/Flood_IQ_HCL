@@ -154,7 +154,7 @@ export default function FloodRiskPage() {
         </div>
 
         <div className="xl:col-span-6 space-y-3">
-          <details className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#3F6E9E]">
+          <details className="p-3.5 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[4px] border-l-[#15965B]">
             <summary className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)] cursor-pointer select-none list-none flex items-center justify-between">
               <span>Heuristic Calculation Engine</span>
               <span className="text-[var(--text-muted)] font-normal normal-case">How the score is computed ▾</span>
@@ -194,19 +194,19 @@ export default function FloodRiskPage() {
                     label: "Rainfall Exposure (40% weight)",
                     raw: focusZone.score_breakdown.rainfall.raw,
                     contrib: focusZone.score_breakdown.rainfall.contribution,
-                    color: isDark ? "#7CA6CF" : "#1F4E79",
+                    color: isDark ? "#1AB36E" : "#15965B",
                   },
                   {
                     label: "Drainage Vulnerability (30% weight)",
                     raw: focusZone.score_breakdown.drainage.raw,
                     contrib: focusZone.score_breakdown.drainage.contribution,
-                    color: isDark ? "#D08A4A" : "#8A4A12",
+                    color: isDark ? "#F5C928" : "#C4920A",
                   },
                   {
                     label: "Low-Lying Terrain (30% weight)",
                     raw: focusZone.score_breakdown.low_lying.raw,
                     contrib: focusZone.score_breakdown.low_lying.contribution,
-                    color: isDark ? "#6B97BF" : "#2C4E6B",
+                    color: isDark ? "#5FD397" : "#123D2B",
                   },
                 ].map((f) => (
                   <div key={f.label} className="space-y-0.5">
@@ -273,33 +273,34 @@ export default function FloodRiskPage() {
             </div>
           )}
 
-          <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
+          <div style={{ boxShadow: "var(--card-shadow)" }} className="p-4 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
             <div className="text-[12px] font-bold text-[var(--text-primary)] mb-2">
               Weighted Risk Contribution by Zone ({data.source_label})
             </div>
             <div className="h-[235px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "#1E384D" : "#CBD5E1"} />
-                  <XAxis dataKey="name" tick={{ fill: isDark ? "#B2C2CE" : "#475569", fontSize: 11 }} />
-                  <YAxis tick={{ fill: isDark ? "#B2C2CE" : "#475569", fontSize: 11 }} domain={[0, 100]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "#27483A" : "#D4E1D2"} />
+                  <XAxis dataKey="name" tick={{ fill: isDark ? "#BDD0C5" : "#374A40", fontSize: 11 }} />
+                  <YAxis tick={{ fill: isDark ? "#BDD0C5" : "#374A40", fontSize: 11 }} domain={[0, 100]} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: isDark ? "#0D1C28" : "#FFFFFF",
-                      borderColor: isDark ? "#24465F" : "#CBD5E1",
-                      color: isDark ? "#F0F5F8" : "#0B1C30",
+                      backgroundColor: isDark ? "#172A22" : "#FFFFFF",
+                      borderColor: isDark ? "#396954" : "#D4E1D2",
+                      color: isDark ? "#F2F6F3" : "#111A17",
                       fontSize: 12,
+                      borderRadius: 8,
                     }}
                   />
                   <Legend
                     wrapperStyle={{ fontSize: 11 }}
                     formatter={(value: string) => (
-                      <span style={{ color: isDark ? "#B2C2CE" : "#475569" }}>{value}</span>
+                      <span style={{ color: isDark ? "#BDD0C5" : "#374A40" }}>{value}</span>
                     )}
                   />
-                  <Bar dataKey="Rainfall (40%)" stackId="a" fill="#3F6E9E" />
-                  <Bar dataKey="Drainage (30%)" stackId="a" fill="#D08A4A" />
-                  <Bar dataKey="Low-Lying (30%)" stackId="a" fill="#6B97BF" />
+                  <Bar dataKey="Rainfall (40%)" stackId="a" fill="#15965B" />
+                  <Bar dataKey="Drainage (30%)" stackId="a" fill="#F5C928" />
+                  <Bar dataKey="Low-Lying (30%)" stackId="a" fill="#123D2B" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -308,7 +309,7 @@ export default function FloodRiskPage() {
       </div>
 
       {/* Predictive Flood Intelligence (Early Warning) */}
-      <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#6B97BF]">
+      <div style={{ boxShadow: "var(--card-shadow)" }} className="p-4 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[4px] border-l-[#F5C928]">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div>
             <h2 className="text-[13px] font-bold text-[var(--text-primary)]">
@@ -364,7 +365,7 @@ export default function FloodRiskPage() {
                         <th className="py-2">Suggested Preparations</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1E384D]/70">
+                    <tbody className="divide-y divide-[var(--border-hairline)]">
                       {forecast.zones.map((z) => {
                         const peakProj =
                           z.projections.find((p) => p.horizon === z.peak_horizon) || z.projections[0];
@@ -452,12 +453,12 @@ export default function FloodRiskPage() {
             {data.zones.map((z) => {
               const dotColor =
                 z.risk_level === "Critical"
-                  ? (isDark ? "#E58A84" : "#9E2F2A")
+                  ? "#C93B32"
                   : z.risk_level === "High"
-                  ? (isDark ? "#D08A4A" : "#9A5A1F")
+                  ? "#D97706"
                   : z.risk_level === "Moderate"
-                  ? (isDark ? "#C3A855" : "#7A6420")
-                  : (isDark ? "#8FB0C9" : "#33546F");
+                  ? "#F5C928"
+                  : "#15965B";
               return (
                 <tr key={z.zone_id}>
                   <td className="py-2 pr-3 font-semibold text-[var(--text-primary)]">

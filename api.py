@@ -59,6 +59,7 @@ from database import (
     create_incident,
     create_advisory,
     deactivate_advisory,
+    execute_mission_action,
     get_incident,
     get_incident_by_client_id,
     get_incident_by_tracking,
@@ -204,6 +205,14 @@ class ApproveDispatchRequest(BaseModel):
 class UpdateStatusRequest(BaseModel):
     status: str = Field(..., min_length=1)
     note: Optional[str] = None
+    client_update_id: Optional[str] = None
+
+
+class MissionActionRequest(BaseModel):
+    action: str = Field(..., min_length=1)
+    note: Optional[str] = None
+    confirm_resolution: bool = False
+    client_update_id: Optional[str] = None
 
 
 class CreateAdvisoryRequest(BaseModel):
@@ -1363,17 +1372,54 @@ def api_update_status(
     if user["role"] == "response_team":
         if not user.get("team_id") or inc.get("assigned_team_id") != user["team_id"]:
             raise HTTPException(status_code=403, detail="Response teams can only update incidents assigned to their team.")
-        if payload.status not in {"Acknowledged", "In Progress", "Resolved"}:
+        if payload.status not in {"Acknowledged", "En Route", "In Progress", "Resolved"}:
             raise HTTPException(
                 status_code=403,
-                detail="Response teams can only transition assigned incidents to Acknowledged, In Progress, or Resolved.",
+                detail="Response teams can only transition assigned incidents to Acknowledged, En Route, In Progress, or Resolved.",
+            )
+        if inc.get("status") == "Team Assigned" and payload.status != "Acknowledged":
+            raise HTTPException(
+                status_code=409,
+                detail="Response teams must Acknowledge an assigned mission before moving to En Route, In Progress, or Resolved.",
             )
     try:
         updated = update_incident_workflow(
             incident_id=incident_id,
             new_status=payload.status,
             note=payload.note,
+            client_update_id=payload.client_update_id,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+    return {
+        "incident": updated,
+        "timeline": get_incident_updates(incident_id),
+    }
+
+
+@app.post("/api/incidents/{incident_id}/mission")
+def api_mission_action(
+    incident_id: str,
+    payload: MissionActionRequest,
+    user: dict[str, Any] = Depends(require_roles("response_team")),
+) -> dict[str, Any]:
+    team_id = user.get("team_id")
+    if not team_id:
+        raise HTTPException(status_code=403, detail="User is not linked to a response team.")
+    try:
+        updated = execute_mission_action(
+            incident_id=incident_id,
+            action=payload.action,
+            team_id=team_id,
+            note=payload.note,
+            confirm_resolution=payload.confirm_resolution,
+            client_update_id=payload.client_update_id,
+        )
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
 

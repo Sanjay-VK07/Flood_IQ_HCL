@@ -42,7 +42,7 @@ export default function CommandCenterPage() {
   if (!data) {
     return (
       <div className="p-8 text-center text-[13px] text-[var(--text-secondary)]">
-        Loading FloodIQ Command Center...
+        Loading HyQ Hyderabad Command Center...
       </div>
     );
   }
@@ -70,25 +70,25 @@ export default function CommandCenterPage() {
           </div>
           {data.weather.last_successful_update_at && (
             <div className="text-[11px]">
-              Last successful fetch by FloodIQ: {data.weather.last_successful_update_at.slice(0, 19).replace("T", " ")} UTC
+              Last successful fetch by HyQ: {data.weather.last_successful_update_at.slice(0, 19).replace("T", " ")} UTC
             </div>
           )}
         </div>
       )}
 
       {/* 4-Card KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <div style={{ boxShadow: "var(--card-shadow)" }} className="p-4 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#8A4A12] dark:text-[#D08A4A]" />
+              <Layers className="w-3.5 h-3.5 text-[#D97706]" />
               Elevated-Risk Zones
             </span>
             <Badge tone={elevatedZones.length > 0 ? "high" : "low"}>
               {elevatedZones.length > 0 ? "High / Critical" : "Nominal"}
             </Badge>
           </div>
-          <div className="mt-1.5 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
+          <div className="mt-2 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
             {elevatedZones.length}
             <span className="text-[13px] font-medium text-[var(--text-muted)]"> / {data.zones.length} pilot zones</span>
           </div>
@@ -99,7 +99,7 @@ export default function CommandCenterPage() {
           </div>
         </div>
 
-        <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
+        <div style={{ boxShadow: "var(--card-shadow)" }} className="p-4 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 text-[var(--accent)]" />
@@ -107,7 +107,7 @@ export default function CommandCenterPage() {
             </span>
             <Badge tone="accent">{data.incidents.length - openIncidents.length} Resolved</Badge>
           </div>
-          <div className="mt-1.5 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
+          <div className="mt-2 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
             {openIncidents.length}
           </div>
           <div className="mt-1.5 text-[11px] text-[var(--text-secondary)]">
@@ -116,22 +116,23 @@ export default function CommandCenterPage() {
         </div>
 
         <div
-          className={`p-3 rounded-[4px] border ${
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className={`p-4 rounded-[12px] border ${
             criticalIncidents.length > 0
-              ? "bg-gradient-to-b from-[#D9635C]/10 to-[#122431] border-[#D9635C]/45"
+              ? "bg-[#FEF2F2] dark:bg-[#C93B32]/15 border-[#E7A9A4] dark:border-[#C93B32]/45"
               : "bg-[var(--bg-panel)] border-[var(--border-hairline)]"
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-              <Siren className="w-3.5 h-3.5 text-[#9E2F2A] dark:text-[#E58A84]" />
+              <Siren className="w-3.5 h-3.5 text-[var(--critical)]" />
               Critical Incidents
             </span>
             <Badge tone={criticalIncidents.length > 0 ? "critical" : "low"}>
               {criticalIncidents.length > 0 ? "Action Urgent" : "Clear"}
             </Badge>
           </div>
-          <div className="mt-1.5 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
+          <div className="mt-2 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
             {criticalIncidents.length}
           </div>
           <div className="mt-1.5 text-[11px] text-[var(--text-secondary)] truncate">
@@ -141,17 +142,17 @@ export default function CommandCenterPage() {
           </div>
         </div>
 
-        <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
+        <div style={{ boxShadow: "var(--card-shadow)" }} className="p-4 rounded-[12px] bg-[var(--bg-panel)] border border-[var(--border-hairline)]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#2C4E6B] dark:text-[#8FB0C9]" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)]" />
               Available Response Teams
             </span>
             <Badge tone={availTeams.length > 0 ? "low" : "critical"}>
               {availTeams.length} Standby
             </Badge>
           </div>
-          <div className="mt-1.5 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
+          <div className="mt-2 text-[24px] font-bold text-[var(--text-primary)] leading-tight">
             {availTeams.length}
             <span className="text-[13px] font-medium text-[var(--text-muted)]"> / {data.teams.length}</span>
           </div>
@@ -199,12 +200,12 @@ export default function CommandCenterPage() {
                 const tone = toneFromBand(band);
                 const borderLeft =
                   band === "Critical"
-                    ? "border-l-[#D9635C]"
+                    ? "border-l-[#C93B32]"
                     : band === "High"
-                    ? "border-l-[#D08A4A]"
+                    ? "border-l-[#D97706]"
                     : band === "Moderate"
-                    ? "border-l-[#C3A855]"
-                    : "border-l-[#5B84A8]";
+                    ? "border-l-[#F5C928]"
+                    : "border-l-[#15965B]";
                 const zoneLabel = zoneNameById.get(inc.zone_id) || inc.zone_id;
                 const unitLabel = inc.assigned_team_id
                   ? teamNameById.get(inc.assigned_team_id) || inc.assigned_team_id
@@ -213,7 +214,8 @@ export default function CommandCenterPage() {
                 return (
                   <div
                     key={inc.incident_id}
-                    className={`p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] ${borderLeft} space-y-2`}
+                    style={{ boxShadow: "var(--card-shadow)" }}
+                    className={`p-3.5 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[4px] ${borderLeft} space-y-2`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -292,7 +294,8 @@ export default function CommandCenterPage() {
             {data.recent_activity.slice(0, 4).map((ev) => (
               <div
                 key={ev.update_id}
-                className="px-3 py-2 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#3F6E9E] text-[12px]"
+                style={{ boxShadow: "var(--card-shadow)" }}
+                className="px-3.5 py-2.5 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] border-l-[3px] border-l-[#15965B] text-[12px]"
               >
                 <div className="text-[10.5px] font-semibold text-[var(--text-muted)]">
                   {ev.updated_at.slice(0, 19).replace("T", " ")} UTC &middot; {ev.incident_id}
@@ -318,7 +321,8 @@ export default function CommandCenterPage() {
             {data.teams.map((t) => (
               <div
                 key={t.team_id}
-                className="px-3 py-2 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex items-center justify-between gap-2"
+                style={{ boxShadow: "var(--card-shadow)" }}
+                className="px-3.5 py-2.5 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex items-center justify-between gap-2"
               >
                 <div>
                   <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">{t.team_name}</div>
