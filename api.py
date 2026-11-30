@@ -373,25 +373,33 @@ def health_check() -> dict[str, Any]:
 
 _REPORT_RATE_WINDOW_SEC = 300.0
 _REPORT_RATE_MAX_PER_IP = 30
+_SOS_RATE_MAX_PER_IP = 60
 _report_rate_buckets: dict[str, list[float]] = defaultdict(list)
+_sos_rate_buckets: dict[str, list[float]] = defaultdict(list)
 
 
-def _enforce_report_rate_limit(request: Optional[Request]) -> None:
+def _is_sos_report(reported_urgency: Optional[str], reported_category: Optional[str]) -> bool:
+    return (reported_urgency == "Critical") or (reported_category in ("Water Rescue", "Medical Emergency"))
+
+
+def _enforce_report_rate_limit(request: Optional[Request], *, is_sos: bool = False) -> None:
     if request is None or request.client is None:
         return
     ip = request.client.host or "unknown"
     if ip in ("testclient", "127.0.0.1", "::1") and os.getenv("FLOODIQ_STRICT_RATE_LIMIT") != "true":
         return
     now = time.monotonic()
-    bucket = [ts for ts in _report_rate_buckets[ip] if (now - ts) < _REPORT_RATE_WINDOW_SEC]
-    if len(bucket) >= _REPORT_RATE_MAX_PER_IP:
+    buckets = _sos_rate_buckets if is_sos else _report_rate_buckets
+    limit = _SOS_RATE_MAX_PER_IP if is_sos else _REPORT_RATE_MAX_PER_IP
+    bucket = [ts for ts in buckets[ip] if (now - ts) < _REPORT_RATE_WINDOW_SEC]
+    if len(bucket) >= limit:
         raise HTTPException(
             status_code=429,
             detail="Too many emergency reports from this network. Please wait a few minutes or call 108/100/101.",
             headers={"Retry-After": "60"},
         )
     bucket.append(now)
-    _report_rate_buckets[ip] = bucket
+    buckets[ip] = bucket
 
 
 @app.post("/api/auth/login")
@@ -471,7 +479,9 @@ def get_dashboard(
                 "zone_name": z["zone_name"],
                 "risk_level": z["risk_level"],
                 "risk_score": z["risk_score"],
-                "suggested_action": "Officer review: initiate preparedness check or welfare check (0 citizen reports received).",
+                "rainfall_mm": z["rainfall_mm"],
+                "reasons": z.get("reasons", []),
+                "suggested_action": "Recommendation (officer approval required): initiate preparedness check or welfare check — 0 active citizen reports received.",
             }
             for z in risk_ctx["zones"]
             if z.get("risk_level") in ("High", "Critical")
@@ -800,6 +810,9 @@ def _create_triaged_incident(
     voice_audio_mime: Optional[str] = None,
     voice_duration_sec: Optional[float] = None,
     voice_size_bytes: Optional[int] = None,
+    voice_transcript: Optional[str] = None,
+    voice_transcript_status: Optional[str] = None,
+    voice_transcript_confidence: Optional[float] = None,
 ) -> dict[str, Any]:
     zones = get_zones()
     zone_map = {z["zone_id"]: z for z in zones}
@@ -855,6 +868,9 @@ def _create_triaged_incident(
         "voice_audio_mime": voice_audio_mime,
         "voice_duration_sec": voice_duration_sec,
         "voice_size_bytes": voice_size_bytes,
+        "voice_transcript": voice_transcript,
+        "voice_transcript_status": voice_transcript_status,
+        "voice_transcript_confidence": voice_transcript_confidence,
     }
     likely_dup = detect_likely_duplicate(
         zone_id=zone_id,
@@ -880,7 +896,10 @@ def api_create_incident(
     request: Request,
     user: Optional[dict[str, Any]] = Depends(get_optional_user),
 ) -> dict[str, Any]:
-    _enforce_report_rate_limit(request)
+    _enforce_report_rate_limit(
+        request,
+        is_sos=_is_sos_report(payload.reported_urgency, payload.reported_category),
+    )
     # Idempotency for offline-queued reports: if this client_report_id was already
     # accepted (e.g. a queued report re-sent after reconnect), return the existing
     # incident instead of creating a duplicate.
@@ -923,11 +942,15 @@ def api_create_sms_incident(
     request: Request,
     user: Optional[dict[str, Any]] = Depends(get_optional_user),
 ) -> dict[str, Any]:
-    _enforce_report_rate_limit(request)
     try:
         parsed = parse_structured_sms(payload.sms_text, zones=get_zones())
     except ValueError as exc:
+        _enforce_report_rate_limit(request, is_sos=False)
         raise HTTPException(status_code=400, detail=str(exc))
+    _enforce_report_rate_limit(
+        request,
+        is_sos=_is_sos_report(parsed["reported_urgency"], parsed["reported_category"]),
+    )
     return _create_triaged_incident(
         zone_id=parsed["zone_id"],
         description=parsed["description"],
@@ -969,7 +992,10 @@ async def api_create_voice_incident(
     audio: UploadFile = File(...),
     user: Optional[dict[str, Any]] = Depends(get_optional_user),
 ) -> dict[str, Any]:
-    _enforce_report_rate_limit(request)
+    _enforce_report_rate_limit(
+        request,
+        is_sos=_is_sos_report(reported_urgency, reported_category),
+    )
     if client_report_id:
         existing = get_incident_by_client_id(client_report_id)
         if existing:
@@ -1027,6 +1053,9 @@ async def api_create_voice_incident(
             voice_audio_mime=raw_mime,
             voice_duration_sec=voice_duration_sec,
             voice_size_bytes=len(audio_bytes),
+            voice_transcript=tr_res.get("transcript"),
+            voice_transcript_status=tr_res.get("status"),
+            voice_transcript_confidence=tr_res.get("confidence"),
         )
         out["voice_transcription"] = tr_res
         return out

@@ -164,6 +164,45 @@ export default function CitizenPortalPage() {
   const [forecastFetchedAt, setForecastFetchedAt] = useState<string | null>(null);
   const [liveForecastReason, setLiveForecastReason] = useState<string | null>(null);
   const [loadingRisk, setLoadingRisk] = useState<boolean>(true);
+  const [followupQuestions, setFollowupQuestions] = useState<string[]>([]);
+  const [followupAnswers, setFollowupAnswers] = useState<Record<number, "Yes" | "No">>({});
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getFollowupQuestions(category, lang)
+      .then((res) => {
+        if (active && Array.isArray(res.questions)) {
+          setFollowupQuestions(res.questions);
+          setFollowupAnswers({});
+        }
+      })
+      .catch(() => {
+        if (active) {
+          const fallbackByLang: Record<CitizenLang, string[]> = {
+            en: [
+              "Is floodwater currently rising inside the building or street?",
+              "Is anyone trapped, injured, elderly, a child, or needing urgent medical help?",
+              "Are there downed power lines or submerged electrical boxes nearby?",
+            ],
+            hi: [
+              "क्या इमारत या सड़क पर पानी अभी भी बढ़ रहा है?",
+              "क्या कोई व्यक्ति फंसा हुआ, घायल, बुजुर्ग, बच्चा या तत्काल चिकित्सा सहायता का जरूरतमंद है?",
+              "क्या आसपास बिजली के गिरे तार या पानी में डूबे ट्रांसफार्मर हैं?",
+            ],
+            te: [
+              "భవనం లేదా వీధిలో వరద నీరు ఇంకా పెరుగుతోందా?",
+              "ఎవరైనా చిక్కుకున్నారా, గాయపడ్డారా, వృద్ధులు, పిల్లలు లేదా తక్షణ వైద్య సహాయం అవసరమా?",
+              "దగ్గరలో తెగిన విద్యుత్ తీగలు లేదా నీటిలో మునిగిన విద్యుత్ బాక్సులు ఉన్నాయా?",
+            ],
+          };
+          setFollowupQuestions(fallbackByLang[lang] || fallbackByLang.en);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [category, lang]);
 
   const loadBaseData = useCallback(async () => {
     setLoadingRisk(true);
@@ -456,6 +495,11 @@ export default function CitizenPortalPage() {
       return;
     }
     setSubmitting(true);
+    const answeredNotes = followupQuestions
+      .map((q, idx) => (followupAnswers[idx] ? `${q} ${followupAnswers[idx]}.` : ""))
+      .filter(Boolean)
+      .join(" ");
+    const combinedDescription = [description.trim(), answeredNotes].filter(Boolean).join(" ").trim();
     const clientReportId = newClientReportId();
     const payload = {
       zone_id: zoneId,
@@ -465,7 +509,7 @@ export default function CitizenPortalPage() {
       latitude: pinLat,
       longitude: pinLng,
       people_affected: peopleAffected,
-      description,
+      description: combinedDescription,
       photo_data_url: photoDataUrl,
       client_report_id: clientReportId,
       report_language: lang,
@@ -480,6 +524,7 @@ export default function CitizenPortalPage() {
       setQueuedCount(queueCount());
       setQueuedNotice(t.report.offlineQueuedNotice);
       setDescription("");
+      setFollowupAnswers({});
       setLocationText("");
       setPinLat(null);
       setPinLng(null);
@@ -505,7 +550,7 @@ export default function CitizenPortalPage() {
         fd.append("reported_category", category);
         fd.append("reported_urgency", reportedUrgency);
         fd.append("people_affected", String(peopleAffected));
-        fd.append("description", description);
+        fd.append("description", combinedDescription);
         fd.append("report_language", lang);
         fd.append("client_report_id", clientReportId);
         if (pinLat != null) fd.append("latitude", String(pinLat));
@@ -521,6 +566,7 @@ export default function CitizenPortalPage() {
       setTrackId(res.incident.incident_id);
       setTrackCode(res.incident.tracking_code || "");
       setDescription("");
+      setFollowupAnswers({});
       setLocationText("");
       setPinLat(null);
       setPinLng(null);
@@ -1455,6 +1501,83 @@ export default function CitizenPortalPage() {
                     <audio controls src={voicePreviewUrl} className="w-full h-9" />
                   </div>
                 )}
+              </div>
+
+              {/* Adaptive Safety & Triage Follow-Up Questions + Visible 108/101/100 */}
+              <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase text-[var(--text-secondary)]">
+                    {lang === "hi"
+                      ? "त्वरित सुरक्षा प्रश्न (वैकल्पिक)"
+                      : lang === "te"
+                      ? "త్వరిత భద్రతా ప్రశ్నలు (ఐచ్ఛికం)"
+                      : "Quick Safety & Triage Questions (Optional)"}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                    <a
+                      href="tel:108"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                    >
+                      108 Ambulance
+                    </a>
+                    <a
+                      href="tel:101"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                    >
+                      101 Fire
+                    </a>
+                    <a
+                      href="tel:100"
+                      className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-active)] text-[var(--teal)] hover:border-[var(--teal)]"
+                    >
+                      100 Police
+                    </a>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {followupQuestions.map((q, idx) => {
+                    const ans = followupAnswers[idx];
+                    return (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-[8px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <span className="text-[12px] text-[var(--text-primary)] leading-snug">{q}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(["Yes", "No"] as const).map((opt) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() =>
+                                setFollowupAnswers((prev) => ({
+                                  ...prev,
+                                  [idx]: prev[idx] === opt ? (undefined as unknown as "Yes" | "No") : opt,
+                                }))
+                              }
+                              className={`px-2.5 py-1 rounded-[6px] text-[11px] font-bold border cursor-pointer ${
+                                ans === opt
+                                  ? "bg-[var(--teal)] text-[var(--teal-fg)] border-[var(--teal)]"
+                                  : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
+                              }`}
+                            >
+                              {opt === "Yes"
+                                ? lang === "hi"
+                                  ? "हाँ"
+                                  : lang === "te"
+                                  ? "అవును"
+                                  : "Yes"
+                                : lang === "hi"
+                                ? "नहीं"
+                                : lang === "te"
+                                ? "కాదు"
+                                : "No"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Situation Details */}

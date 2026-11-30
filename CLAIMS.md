@@ -1,30 +1,37 @@
 # FloodIQ — Verifiable Claims & Feature Matrix (`CLAIMS.md`)
 
-Every claim below is backed by an exact file, test, or script output in this repository. Nothing is marked `BUILT-VERIFIED` without executed evidence.
+Status taxonomy:
+- **`VERIFIED`** — supported by automated test or direct observed evidence.
+- **`BUILT — NOT VERIFIED`** — implementation exists in code/UI, but full end-to-end validation is incomplete.
+- **`NOT TESTED`** — validation was not performed.
+- **`PLANNED`** — feature is not implemented.
 
 ---
 
-## 1. Phase C & Phase D Feature Verification Matrix
+## 1. Phase C & D Feature Status Matrix
 
 | Feature | Status | Real vs. Stubbed / Planned | Evidence (File & Command) |
 |---|---|---|---|
-| **Offline Queue & Service Worker** | `BUILT-PARTIAL` | **Real:** `sw.js` caches app shell/GeoJSON; `localStorage` queue stores text + GPS with `client_report_id` backend deduplication. **Not built:** IndexedDB storage and split resumable media upload. | `frontend/public/sw.js`, `frontend/src/lib/offlineQueue.ts`, `frontend/src/components/OfflineQueueFlusher.tsx`, `tests/test_api.py` (`./venv/bin/pytest tests/ -q` → `153 passed`) |
-| **Voice Note Reporting** | `BUILT-PARTIAL` | **Real:** `MediaRecorder` capture, `POST /api/incidents/voice` validation (MIME/5MB/65s), disk storage (`data/voice_reports/`), RBAC audio playback (`GET /api/incidents/{id}/voice`). **Partial:** `transcribe_voice_note` calls Groq Whisper when `GROQ_API_KEY` is active and preserves audio on failure, but live transcription was not exercised in tests and `/control-room` UI shows the audio player without a transcript box. | `api.py`, `ai_engine.py`, `frontend/src/components/VoiceAudioPlayer.tsx`, `tests/test_api.py::test_language_selection_and_voice_report_lifecycle`, `tests/test_field_resilience.py::test_voice_transcription_fallback_keeps_audio` |
-| **Structured SMS Parser** | `BUILT-VERIFIED` (Parser & API) / `PLANNED` (Live Telecom Gateway) | **Real:** Pipe-delimited parser (`FIQ\|TYPE\|lat,lng\|PEOPLE:n\|URGENCY`) + coordinate/category/count validation + `POST /api/incidents/sms`. **Planned:** Live Twilio/MSG91 SMS gateway webhook. | `sms_parser.py`, `api.py`, `tests/test_field_resilience.py::test_structured_sms_parser_valid_and_invalid`, `test_sms_endpoint_creates_incident` (`153 passed`) |
-| **Dispatch Ranking** | `BUILT-PARTIAL` | **Real:** Specialty match, team availability, straight-line haversine distance, and straight-line `eta_minutes` (`routing_mode: "straight_line_fallback"` at 22 km/h). **Not built:** Live OSRM/OpenRouteService road routing and live team GPS/workload count. | `response_engine.py`, `tests/test_field_resilience.py::test_dispatch_ranking_includes_eta_and_factors`, `tests/test_api.py::test_atomic_dispatch_rollback_when_team_busy` |
-| **Silence Alert (`high_risk_no_reports`)** | `BUILT-PARTIAL` | **Real:** `GET /api/dashboard` flags High/Critical zones with 0 open citizen reports and suggests officer preparedness/welfare check. **Not built:** Dedicated action card in `/control-room` UI. | `api.py`, `tests/test_field_resilience.py::test_high_risk_no_reports_and_health` |
-| **Adaptive Follow-Up Questions** | `BUILT-PARTIAL` | **Real:** `GET /api/triage/follow-up` returns fixed safety-critical questions in `en`/`hi`/`te` and keeps `108`/`101`/`100` contacts visible. **Not built:** Dynamic rendering inside `/citizen` form UI and LLM rewording. | `ai_engine.py`, `api.py`, `tests/test_field_resilience.py::test_adaptive_followup_questions_multilingual` |
-| **Public Report Rate Limiting** | `BUILT-VERIFIED` | **Real:** Per-IP sliding-window rate limiter (`30 req / 300s`, HTTP `429` + `Retry-After: 60`) on `POST /api/incidents`, `/api/incidents/voice`, and `/api/incidents/sms` (configurable via `FLOODIQ_STRICT_RATE_LIMIT`). | `api.py`, `tests/test_field_resilience.py::test_public_report_rate_limit` |
-| **Role-Based Access & Safe Dispatch** | `BUILT-VERIFIED` | **Real:** Bearer HMAC-SHA256 auth, PBKDF2 passwords, strict role checks on `/api/dashboard`, `/api/team/incidents`, `/api/incidents/{id}/voice`, and SQLite transaction lock preventing double-dispatch. | `auth.py`, `database.py`, `tests/test_rbac.py`, `tests/test_api.py` |
+| **High-Risk Silent-Zone Alert (`high_risk_no_reports`)** | `VERIFIED` (Backend) / `BUILT — NOT VERIFIED` (UI Card) | **Real:** `GET /api/dashboard` flags High/Critical zones with 0 open citizen reports; `/control-room` renders the prioritized alert card with zone, score, rainfall, drivers, and `"Recommendation (officer approval required)"` + `/preparedness` link. **Gap:** UI card was built and typechecked/built, not yet visually triggered in browser under a live High/Critical silent zone. | `api.py`, `frontend/src/app/control-room/page.tsx`, `tests/test_field_resilience.py::test_high_risk_no_reports_and_health` (`./venv/bin/pytest tests/ -q` → `155 passed`) |
+| **Adaptive Follow-Up Questions & 108/101/100** | `VERIFIED` | **Real:** `GET /api/triage/follow-up` returns fixed safety-critical EN/HI/TE questions; `/citizen` renders them dynamically with `108`/`101`/`100` `tel:` links and localized EN/HI/TE offline fallback; answered questions append to report and appear in `/control-room`. | `ai_engine.py`, `api.py`, `frontend/src/app/citizen/page.tsx`, `tests/test_field_resilience.py::test_adaptive_followup_questions_multilingual`, browser E2E (`FIQ-21C60BEB`) |
+| **Voice Note Storage & RBAC Playback** | `VERIFIED` | **Real:** `MediaRecorder` capture, `POST /api/incidents/voice` validation (MIME / 5 MB / 65s), UUID disk storage outside SQLite, and RBAC playback (`GET /api/incidents/{id}/voice`). | `api.py`, `frontend/src/components/VoiceAudioPlayer.tsx`, `tests/test_api.py::test_language_selection_and_voice_report_lifecycle` |
+| **Voice Note Server-Side Transcription (HI/TE)** | `NOT TESTED` (Live Whisper) / `VERIFIED` (Persistence & Fallback) | **Real:** `transcribe_voice_note` calls Groq Whisper when `GROQ_API_KEY` is active and preserves audio on failure; `voice_transcript` / `status` / `confidence` persist in SQLite and render in `<VoiceAudioPlayer />` (or `"Transcript unavailable — listen to audio"`). **Not tested:** Live Hindi/Telugu Whisper transcription could not be tested due to Groq `quota_exhausted`. | `ai_engine.py`, `database.py`, `frontend/src/components/VoiceAudioPlayer.tsx`, `tests/test_field_resilience.py::test_voice_transcription_fallback_keeps_audio`, `test_voice_transcript_persisted_on_incident` |
+| **SOS & Public Report Rate Limiting** | `VERIFIED` | **Real:** Per-IP sliding-window limiter (`30 req / 300s` normal, separate `60 req / 300s` SOS bucket for `Critical` / `Water Rescue` / `Medical Emergency`, `429` + `Retry-After: 60`). | `api.py`, `tests/test_field_resilience.py::test_public_report_rate_limit_and_sos_exception` |
+| **RBAC & Input Validation** | `VERIFIED` | **Real:** Unauthenticated (`401`), cross-role (`403`) on `/api/dashboard`, `/api/incidents`, `/api/team/incidents`, `/api/incidents/{id}/voice`, plus `400`/`422` validation on empty descriptions, unknown zones, and out-of-range coordinates. | `auth.py`, `api.py`, `tests/test_rbac.py`, `tests/test_field_resilience.py::test_rbac_control_room_team_and_input_validation` |
+| **Offline Queue & Service Worker** | `BUILT — NOT VERIFIED` (SW) / `VERIFIED` (API Dedupe) | **Real:** `sw.js` caches app shell/GeoJSON; `localStorage` queue stores text + GPS with `client_report_id` deduplication. **Not built:** IndexedDB storage and split resumable media upload. | `frontend/public/sw.js`, `frontend/src/lib/offlineQueue.ts`, `tests/test_api.py` |
+| **Structured SMS Parser** | `VERIFIED` (Parser & API) / `PLANNED` (Live Telecom Gateway) | **Real:** `parse_structured_sms` (`FIQ\|TYPE\|lat,lng\|PEOPLE:n\|URGENCY`) + `POST /api/incidents/sms`. **Planned:** Live Twilio/MSG91 gateway. | `sms_parser.py`, `api.py`, `tests/test_field_resilience.py::test_structured_sms_parser_valid_and_invalid`, `test_sms_endpoint_creates_incident` |
+| **Dispatch Ranking & Safe Transaction** | `VERIFIED` (Straight-Line) / `PLANNED` (Live OSRM) | **Real:** Specialty match, availability, straight-line haversine distance, straight-line `eta_minutes` (`22 km/h`), and atomic SQLite `approve-dispatch`. **Not built:** Live OSRM road routing. | `response_engine.py`, `database.py`, `tests/test_field_resilience.py::test_dispatch_ranking_includes_eta_and_factors`, `tests/test_api.py::test_atomic_dispatch_rollback_when_team_busy` |
 
 ---
 
-## 2. Model & Triage Claims
+## 2. Model, Triage & Build Evidence
 
-| Claim | Status | Grounded Metric & Source |
-|---|---|---|
-| Calibrated RF beats baselines on dry-control split (`<2mm` negatives) | `BUILT-VERIFIED` (with circularity caveat) | `PR-AUC = 0.8184 [0.7694, 1.0]` vs `0.7950` (`data/model/phase_a_audit.json`) |
-| Calibrated RF beats baselines on unfiltered non-circular split | `NOT VERIFIED BEYOND NOISE` | `PR-AUC = 0.3635 [0.1863, 0.8778]` vs Rule `0.1887 [0.0849, 0.5521]`; 95% CIs overlap (`data/model/phase_a_audit.json`) |
-| Model improves probability calibration (Brier score) | `BUILT-VERIFIED` | `Brier = 0.0065 [0.0014, 0.0160]` vs Rule `0.1004 [0.0980, 0.1047]` (`data/model/phase_a_audit.json`) |
-| 50-report EN/HI/TE triage eval (`rule_based`) | `BUILT-VERIFIED` | Category acc `0.88`, Urgency acc `0.86`, Dup precision/recall `1.00` (`data/triage_eval_results.json`) |
-| 100-report noisy multilingual triage eval | `NOT FINAL (NEEDS HUMAN REVIEW)` | All 100 labels marked `"needs human review"` in `data/triage_eval_100_needs_review.csv`; Groq hit `quota_exhausted` after 10/100 calls (`data/triage_eval_100_preliminary.json`) |
+- **Backend pytest (`./venv/bin/pytest tests/ -q`):** **`155 passed, 1 warning in 28.02s`** (`NotOpenSSLWarning` on macOS Python 3.9 + LibreSSL 2.8.3).
+- **Frontend checks (`npm run lint && npx tsc --noEmit && npm run build`):** Passed (`0` errors, `14/14` routes built).
+- **Model Metrics (`data/model/metrics.json`, `data/model/phase_a_audit.json`):**
+  - Unfiltered non-circular split (`2020–2025`, `10,696` rows, `91` positives, `41` events): Calibrated RF `PR-AUC = 0.3635 [0.1863, 0.8778]` vs. Rule Engine `0.1887 [0.0849, 0.5521]` (95% CIs overlap — does **not** beat baselines beyond noise on PR-AUC; improves Brier calibration `0.0065` vs `0.1004`).
+- **100-Report Noisy Triage Dataset (`data/triage_eval_100_needs_review.csv`):**
+  - **REQUIRES HUMAN REVIEW BEFORE QUOTING SCORES:** All 100 labels are marked `"needs human review"`; Groq hit `quota_exhausted` after 10/100 calls (`data/triage_eval_100_preliminary.json`).
+- **Preview Deployment & Lighthouse:**
+  - `lighthouse` CLI is not installed in this environment (`NOT TESTED`).
+  - Branch `floodiq-verification-and-resilience` is pushed to GitHub; deploying a Vercel/Render preview of this branch will expose `/api/triage/follow-up` and the Control Room updates on the cloud URLs as well.

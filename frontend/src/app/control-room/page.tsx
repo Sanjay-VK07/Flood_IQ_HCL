@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, AlertTriangle, ChevronDown, ChevronUp, History } from "lucide-react";
 import { api } from "@/lib/api";
-import type { Advisory, AllocationPlan, Incident, PriorityBreakdown, ResponseTeam, TeamRecommendation, ZoneRaw } from "@/lib/types";
+import type { Advisory, AllocationPlan, HighRiskNoReportAlert, Incident, PriorityBreakdown, ResponseTeam, TeamRecommendation, ZoneRaw } from "@/lib/types";
 import { useSimulation } from "@/context/SimulationContext";
 import { useAutoPoll } from "@/hooks/useAutoPoll";
 import { Badge, bandFromScore, toneFromBand } from "@/components/Badge";
@@ -32,6 +32,7 @@ function ControlRoomInner() {
   const [allocation, setAllocation] = useState<AllocationPlan | null>(null);
   const [planBusyId, setPlanBusyId] = useState<string | null>(null);
   const [advisories, setAdvisories] = useState<Advisory[]>([]);
+  const [silentAlerts, setSilentAlerts] = useState<HighRiskNoReportAlert[]>([]);
   const [advTitle, setAdvTitle] = useState("");
   const [advMessage, setAdvMessage] = useState("");
   const [advZone, setAdvZone] = useState("all");
@@ -40,16 +41,18 @@ function ControlRoomInner() {
 
   const loadList = useCallback(async () => {
     try {
-      const [incs, zList, tList, alloc] = await Promise.all([
+      const [incs, zList, tList, alloc, dash] = await Promise.all([
         api.listIncidents(),
         api.getZones(),
         api.getTeams(),
         api.getAllocation().catch(() => null),
+        api.getDashboard(0, false).catch(() => null),
       ]);
       setIncidents(incs);
       setZones(zList);
       setTeams(tList);
       setAllocation(alloc);
+      setSilentAlerts(dash?.high_risk_no_reports || []);
       api.listAdvisories().then(setAdvisories).catch(() => {});
       setSelectedId((prev) => {
         if (prev && incs.some((i) => i.incident_id === prev)) return prev;
@@ -235,6 +238,53 @@ function ControlRoomInner() {
         </div>
       )}
 
+      {silentAlerts.length > 0 && (
+        <div className="p-3.5 rounded-[4px] bg-[#FFFBEB] dark:bg-[#F59E0B]/10 border border-[#FCD34D] dark:border-[#F59E0B]/40 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[#92400E] dark:text-[#F59E0B]">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>High-Risk Silent-Zone Alert (0 Citizen Reports)</span>
+            </div>
+            <Badge tone="high">Officer Review Required</Badge>
+          </div>
+          <div className="space-y-2">
+            {silentAlerts.map((sa) => (
+              <div
+                key={sa.zone_id}
+                className="p-2.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[12px]"
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-[var(--text-primary)]">{sa.zone_name}</span>
+                    <Badge tone={toneFromBand(sa.risk_level)}>{sa.risk_level} ({sa.risk_score}/100)</Badge>
+                    {sa.rainfall_mm != null && (
+                      <span className="text-[11px] text-[var(--text-secondary)]">
+                        24h Forecast: <b>{sa.rainfall_mm} mm</b>
+                      </span>
+                    )}
+                    <span className="text-[11px] font-semibold text-[#92400E] dark:text-[#F59E0B]">
+                      · 0 active citizen reports
+                    </span>
+                  </div>
+                  {sa.reasons && sa.reasons.length > 0 && (
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      Drivers: {sa.reasons.slice(0, 2).join(" · ")}
+                    </div>
+                  )}
+                  <div className="text-[11.5px] text-[var(--text-secondary)]">{sa.suggested_action}</div>
+                </div>
+                <Link
+                  href={`/preparedness?zone=${encodeURIComponent(sa.zone_id)}`}
+                  className="px-2.5 py-1.5 rounded-[4px] bg-[var(--teal)] hover:bg-[var(--teal-hover)] text-[var(--teal-fg)] text-[11px] font-bold shrink-0"
+                >
+                  Review Preparedness →
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="p-3.5 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] space-y-2.5">
         <div className="text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--teal)]">
           Public Advisory Broadcast
@@ -414,6 +464,9 @@ function ControlRoomInner() {
                     <VoiceAudioPlayer
                       incidentId={detail.incident.incident_id}
                       durationSec={detail.incident.voice_duration_sec}
+                      transcript={detail.incident.voice_transcript}
+                      transcriptStatus={detail.incident.voice_transcript_status}
+                      transcriptConfidence={detail.incident.voice_transcript_confidence}
                     />
                   )}
 

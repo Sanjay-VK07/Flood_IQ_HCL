@@ -364,6 +364,9 @@ export default function TeamPortalPage() {
                       <VoiceAudioPlayer
                         incidentId={inc.incident_id}
                         durationSec={inc.voice_duration_sec}
+                        transcript={inc.voice_transcript}
+                        transcriptStatus={inc.voice_transcript_status}
+                        transcriptConfidence={inc.voice_transcript_confidence}
                       />
                     )}
                   </div>

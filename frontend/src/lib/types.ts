@@ -203,6 +203,9 @@ export interface Incident {
   voice_audio_mime?: string | null;
   voice_duration_sec?: number | null;
   voice_size_bytes?: number | null;
+  voice_transcript?: string | null;
+  voice_transcript_status?: string | null;
+  voice_transcript_confidence?: number | null;
   assigned_team?: AssignedTeamView | null;
   created_at: string;
   updated_at: string;
@@ -306,10 +309,21 @@ export interface WeatherContext {
   coverage_hours?: number | null;
 }
 
+export interface HighRiskNoReportAlert {
+  zone_id: string;
+  zone_name: string;
+  risk_level: RiskBand | string;
+  risk_score: number;
+  rainfall_mm?: number;
+  reasons?: string[];
+  suggested_action: string;
+}
+
 export interface DashboardResponse {
   weather: WeatherContext;
   risk_summary: Record<RiskBand, number>;
   zones: EvaluatedZone[];
+  high_risk_no_reports?: HighRiskNoReportAlert[];
   incidents: Incident[];
   teams: ResponseTeam[];
   recent_activity: IncidentUpdate[];

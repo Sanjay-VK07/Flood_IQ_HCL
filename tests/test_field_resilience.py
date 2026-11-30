@@ -27,6 +27,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "VOICE_STORAGE_DIR", tmp_path / "voice_reports")
     database.init_db(db_file)
     api._report_rate_buckets.clear()
+    api._sos_rate_buckets.clear()
     with TestClient(api.app) as c:
         yield c
 
@@ -102,17 +103,82 @@ def test_high_risk_no_reports_and_health(client, monkeypatch):
     assert "high_risk_no_reports" in dash.json()
 
 
-def test_public_report_rate_limit(client, monkeypatch):
+def test_public_report_rate_limit_and_sos_exception(client, monkeypatch):
     monkeypatch.setenv("FLOODIQ_STRICT_RATE_LIMIT", "true")
     monkeypatch.setattr(api, "_REPORT_RATE_MAX_PER_IP", 2)
-    payload = {
+    monkeypatch.setattr(api, "_SOS_RATE_MAX_PER_IP", 4)
+    normal_payload = {
         "zone_id": "begumpet",
         "reported_category": "Road Blockage",
+        "reported_urgency": "Medium",
         "location_text": "Begumpet",
         "description": "Water on road",
     }
-    assert client.post("/api/incidents", json=payload).status_code == 201
-    assert client.post("/api/incidents", json=payload).status_code == 201
-    r3 = client.post("/api/incidents", json=payload)
+    assert client.post("/api/incidents", json=normal_payload).status_code == 201
+    assert client.post("/api/incidents", json=normal_payload).status_code == 201
+    r3 = client.post("/api/incidents", json=normal_payload)
     assert r3.status_code == 429
     assert r3.headers.get("retry-after") == "60"
+
+    # SOS reports (Critical urgency or Water Rescue/Medical Emergency) use separate higher SOS bucket
+    sos_payload = {
+        "zone_id": "musi_riverfront",
+        "reported_category": "Water Rescue",
+        "reported_urgency": "Critical",
+        "location_text": "Chaderghat",
+        "description": "Family stranded on roof",
+    }
+    for _ in range(4):
+        assert client.post("/api/incidents", json=sos_payload).status_code == 201
+    # Still bounded against DoS at SOS limit
+    assert client.post("/api/incidents", json=sos_payload).status_code == 429
+
+
+def test_rbac_control_room_team_and_input_validation(client):
+    cit_tok = client.post("/api/auth/login", json={"email": "citizen@floodiq.demo", "password": "Citizen@123"}).json()["access_token"]
+    team_tok = client.post("/api/auth/login", json={"email": "alpha@floodiq.demo", "password": "Team@123"}).json()["access_token"]
+    cit_h = {"Authorization": f"Bearer {cit_tok}"}
+    team_h = {"Authorization": f"Bearer {team_tok}"}
+
+    # Unauthenticated blocked from Control Room & Team APIs
+    assert client.get("/api/dashboard").status_code == 401
+    assert client.get("/api/incidents").status_code == 401
+    assert client.get("/api/team/incidents").status_code == 401
+
+    # Citizen & Response Team blocked from Authority Control Room routes
+    assert client.get("/api/dashboard", headers=cit_h).status_code == 403
+    assert client.get("/api/dashboard", headers=team_h).status_code == 403
+    assert client.get("/api/incidents", headers=team_h).status_code == 403
+
+    # Citizen blocked from Response Team route
+    assert client.get("/api/team/incidents", headers=cit_h).status_code == 403
+
+    # Invalid inputs rejected cleanly (422 / 400)
+    assert client.post("/api/incidents", json={"zone_id": "begumpet", "description": "   "}).status_code in (400, 422)
+    assert client.post("/api/incidents", json={"zone_id": "invalid_zone", "description": "Valid text"}).status_code == 400
+    assert client.post("/api/incidents", json={"zone_id": "begumpet", "description": "Valid", "latitude": 120.0, "longitude": 78.0}).status_code == 422
+
+
+def test_voice_transcript_persisted_on_incident(client, monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "transcribe_voice_note",
+        lambda path, mime_type="audio/webm": {
+            "status": "ok",
+            "transcript": "Simulated mock transcript for persistence check",
+            "confidence": 0.91,
+        },
+    )
+    cit_tok = client.post("/api/auth/login", json={"email": "citizen@floodiq.demo", "password": "Citizen@123"}).json()["access_token"]
+    res = client.post(
+        "/api/incidents/voice",
+        data={"zone_id": "begumpet", "location_text": "Begumpet", "reported_category": "Water Rescue", "report_language": "hi"},
+        files={"audio": ("clip.webm", b"WEBM_AUDIO", "audio/webm")},
+        headers={"Authorization": f"Bearer {cit_tok}"},
+    )
+    assert res.status_code == 201
+    inc = res.json()["incident"]
+    assert inc["voice_transcript"] == "Simulated mock transcript for persistence check"
+    assert inc["voice_transcript_status"] == "ok"
+    assert inc["voice_transcript_confidence"] == pytest.approx(0.91, abs=1e-3)
+
