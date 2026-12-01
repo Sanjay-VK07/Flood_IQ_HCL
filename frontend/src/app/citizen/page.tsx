@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Bell,
+  BellRing,
   Camera,
   CheckCircle2,
   ClipboardList,
@@ -186,13 +187,79 @@ export default function CitizenPortalPage() {
   const [queuedNotice, setQueuedNotice] = useState<string | null>(null);
   const [queuedCount, setQueuedCount] = useState(0);
   const [advisories, setAdvisories] = useState<Advisory[]>([]);
+  const [browserAlertPermission, setBrowserAlertPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [browserAlertsEnabled, setBrowserAlertsEnabled] = useState(false);
+  const browserAlertPermissionRef = React.useRef<NotificationPermission | "unsupported">("default");
+  const browserAlertsEnabledRef = React.useRef(false);
+  const knownAdvisoryIdsRef = React.useRef<Set<string> | null>(null);
 
   useEffect(() => {
-    const load = () => api.listAdvisories().then(setAdvisories).catch(() => {});
+    if ("Notification" in window) {
+      setBrowserAlertPermission(Notification.permission);
+      browserAlertPermissionRef.current = Notification.permission;
+      const enabled = window.localStorage.getItem("floodiq_citizen_browser_alerts") === "true";
+      setBrowserAlertsEnabled(enabled);
+      browserAlertsEnabledRef.current = enabled;
+    } else {
+      setBrowserAlertPermission("unsupported");
+      browserAlertPermissionRef.current = "unsupported";
+    }
+
+    const load = () => api.listAdvisories().then((nextAdvisories) => {
+      const knownIds = knownAdvisoryIdsRef.current;
+      if (knownIds === null) {
+        // Treat current advisories as the starting snapshot; notify only about
+        // advisories created after the citizen opens the portal.
+        knownAdvisoryIdsRef.current = new Set(nextAdvisories.map((item) => item.advisory_id));
+      } else {
+        const newAdvisories = nextAdvisories.filter((item) => !knownIds.has(item.advisory_id));
+        knownAdvisoryIdsRef.current = new Set(nextAdvisories.map((item) => item.advisory_id));
+        if (
+          browserAlertsEnabledRef.current &&
+          browserAlertPermissionRef.current === "granted" &&
+          document.visibilityState !== "visible"
+        ) {
+          for (const advisory of newAdvisories) {
+            try {
+              new Notification(`FloodIQ · ${advisory.severity}`, {
+                body: `${advisory.title}: ${advisory.message}`,
+                tag: advisory.advisory_id,
+              });
+            } catch {
+              // Keep the in-page advisory available if this browser blocks alerts.
+            }
+          }
+        }
+      }
+      setAdvisories(nextAdvisories);
+    }).catch(() => {});
     load();
     const id = setInterval(load, 15000);
     return () => clearInterval(id);
   }, []);
+
+  const enableBrowserAlerts = async () => {
+    if (!("Notification" in window)) {
+      setBrowserAlertPermission("unsupported");
+      return;
+    }
+    let permission: NotificationPermission;
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      setBrowserAlertPermission("unsupported");
+      browserAlertPermissionRef.current = "unsupported";
+      return;
+    }
+    setBrowserAlertPermission(permission);
+    browserAlertPermissionRef.current = permission;
+    if (permission === "granted") {
+      const enabled = !browserAlertsEnabled;
+      setBrowserAlertsEnabled(enabled);
+      browserAlertsEnabledRef.current = enabled;
+      window.localStorage.setItem("floodiq_citizen_browser_alerts", String(enabled));
+    }
+  };
   const [submittedReceipt, setSubmittedReceipt] = useState<{
     incident: Incident;
     timeline: IncidentUpdate[];
@@ -726,6 +793,25 @@ export default function CitizenPortalPage() {
 
           {/* Right: Advisories, Language, Theme, Profile & Sign Out */}
           <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void enableBrowserAlerts()}
+              disabled={browserAlertPermission === "unsupported" || browserAlertPermission === "denied"}
+              title={
+                browserAlertPermission === "unsupported"
+                  ? "Browser notifications are not supported on this device"
+                  : browserAlertPermission === "denied"
+                  ? "Allow notifications for this site in your browser settings"
+                  : browserAlertsEnabled
+                  ? "Turn off advisory notifications on this device"
+                  : "Enable notifications for new official advisories"
+              }
+              aria-label={browserAlertsEnabled ? "Turn off advisory notifications" : "Enable advisory notifications"}
+              className="flex items-center gap-1 px-2 py-1.5 rounded-[7px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-primary)] text-[10.5px] font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {browserAlertsEnabled ? <BellRing className="w-3.5 h-3.5 text-[#D97706]" /> : <Bell className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{browserAlertsEnabled ? "Alerts on" : "Enable alerts"}</span>
+            </button>
             {advisories.length > 0 && (
               <button
                 type="button"

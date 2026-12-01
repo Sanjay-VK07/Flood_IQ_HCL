@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { TileLayer } from "react-leaflet";
+import React, { useEffect } from "react";
+import { TileLayer, useMap } from "react-leaflet";
 
 export type BasemapMode = "schematic" | "satellite" | "terrain";
 
@@ -12,6 +12,24 @@ const ESRI_HILLSHADE =
 
 const ATTRIBUTION =
   'Imagery &copy; <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a>, Maxar, Earthstar Geographics · Relief &copy; Esri';
+
+export function MapResizeHandler() {
+  const map = useMap();
+
+  useEffect(() => {
+    const container = map.getContainer();
+    const resize = () => map.invalidateSize({ animate: false, pan: false });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    observer?.observe(container);
+    const frame = requestAnimationFrame(resize);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [map]);
+
+  return null;
+}
 
 export const BASEMAP_OPTIONS: { id: BasemapMode; label: string; hint: string }[] = [
   { id: "schematic", label: "Schematic", hint: "Offline vector context — works with no network" },

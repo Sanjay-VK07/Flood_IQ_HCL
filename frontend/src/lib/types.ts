@@ -662,6 +662,9 @@ export interface RelayTransport {
 export interface RelayConfig {
   sms_gateway_number: string;
   sms_shortcode: string;
+  sms_keyword?: string;
+  sms_inbound_ready?: boolean;
+  msg91_callback_path?: string;
   mesh_channel: string;
   packet_format: string;
   transports: RelayTransport[];

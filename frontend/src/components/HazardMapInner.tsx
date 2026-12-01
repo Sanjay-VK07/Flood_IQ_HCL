@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { MapContainer, GeoJSON, CircleMarker, Popup, Tooltip } from "react-leaflet";
 import type { GeoJsonObject } from "geojson";
 import { useTheme } from "@/context/ThemeContext";
-import { BasemapTileLayers, BasemapSwitch, basemapClass, type BasemapMode } from "./MapBasemap";
+import { BasemapTileLayers, BasemapSwitch, MapResizeHandler, basemapClass, type BasemapMode } from "./MapBasemap";
+import localHyderabadContext from "@/data/hyderabad_context.json";
 
 export interface HazardMapPoint {
   id: string;
@@ -35,16 +36,7 @@ export default function HazardMapInner({
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const [basemap, setBasemap] = useState<BasemapMode>("schematic");
-  const [context, setContext] = useState<GeoJsonObject | null>(null);
-
-  useEffect(() => {
-    fetch("/hyderabad_context.geojson")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => data && setContext(data))
-      .catch(() => {
-        // schematic is optional
-      });
-  }, []);
+  const context = localHyderabadContext as unknown as GeoJsonObject;
 
   const contextStyle = (feature?: { properties?: { kind?: string } }) => {
     const kind = feature?.properties?.kind;
@@ -85,6 +77,7 @@ export default function HazardMapInner({
         style={{ height: "100%", width: "100%", background: isDark ? "#111A17" : "#F3F6F1" }}
         scrollWheelZoom={false}
       >
+        <MapResizeHandler />
         <BasemapTileLayers mode={basemap} />
         {basemap === "schematic" && context && (
           <GeoJSON key={`hyd-context-${isDark ? "dark" : "light"}`} data={context} style={contextStyle as never} />

@@ -15,8 +15,12 @@ export interface QueuedReport {
   location_text: string;
   reported_category: string;
   reported_urgency?: string | null;
+  request_type?: "emergency" | "civic";
   people_affected: number;
   photo_data_url?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  report_language?: string;
   queued_at: string;
 }
 
@@ -84,7 +88,20 @@ export async function flushOfflineQueue(): Promise<number> {
   let sent = 0;
   for (const item of pending) {
     try {
-      await api.createIncident(item);
+      await api.createIncident({
+        client_report_id: item.client_report_id,
+        zone_id: item.zone_id,
+        description: item.description,
+        location_text: item.location_text,
+        reported_category: item.reported_category,
+        request_type: item.request_type,
+        reported_urgency: item.reported_urgency,
+        people_affected: item.people_affected,
+        photo_data_url: item.photo_data_url,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        report_language: item.report_language,
+      });
       removeQueuedReport(item.client_report_id);
       sent += 1;
     } catch {

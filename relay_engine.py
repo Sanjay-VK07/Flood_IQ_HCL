@@ -272,9 +272,19 @@ def list_packets(limit: int = 50) -> list[dict[str, Any]]:
 def relay_config() -> dict[str, Any]:
     import os
 
+    sms_number = os.getenv("MSG91_INBOUND_NUMBER", "").strip()
+    sms_keyword = os.getenv("MSG91_INBOUND_KEYWORD", "").strip()
+    sms_ready = bool(
+        sms_number
+        and sms_keyword
+        and len(os.getenv("MSG91_INBOUND_WEBHOOK_TOKEN", "").strip()) >= 32
+    )
     return {
-        "sms_gateway_number": os.getenv("FLOODIQ_RELAY_SMS_NUMBER", "+91 90000 00000 (demo gateway)"),
-        "sms_shortcode": os.getenv("FLOODIQ_RELAY_SMS_SHORTCODE", "56161 (demo)"),
+        "sms_gateway_number": sms_number,
+        "sms_shortcode": "",
+        "sms_keyword": sms_keyword,
+        "sms_inbound_ready": sms_ready,
+        "msg91_callback_path": "/api/webhooks/msg91/inbound/{MSG91_INBOUND_WEBHOOK_TOKEN}",
         "mesh_channel": os.getenv("FLOODIQ_RELAY_MESH_CHANNEL", "FIQ-HYD-01 (LoRa 865.0625 MHz)"),
         "packet_format": (
             "FIQ2|hazard|zone|category|lat,lng|P:people|U:urgency|lang|H:hops|PKT:id|message"
@@ -283,8 +293,12 @@ def relay_config() -> dict[str, Any]:
             {
                 "id": "sms",
                 "label": "SMS (2G / no data)",
-                "detail": "Works when mobile data is down but a GSM signal exists. Text the packet to the gateway number.",
-                "live": False,
+                "detail": (
+                    f"Send {sms_keyword} followed by the FIQ2 packet to the configured MSG91 number."
+                    if sms_ready
+                    else "MSG91 inbound SMS is not configured. A receiving number, keyword, and webhook token are required."
+                ),
+                "live": sms_ready,
             },
             {
                 "id": "mesh",
@@ -306,7 +320,7 @@ def relay_config() -> dict[str, Any]:
             },
         ],
         "note": (
-            "The HTTP ingest endpoint is live. SMS/LoRa/satellite transport requires a physical "
-            "gateway (MSG91/Twilio webhook or a LoRa bridge) to call the same endpoint."
+            "MSG91 inbound SMS is live only when its receiving number, keyword, and webhook token are set. "
+            "LoRa and satellite still need a physical bridge."
         ),
     }

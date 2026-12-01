@@ -15,6 +15,7 @@ import {
 import type { GeoJsonObject } from "geojson";
 import L from "leaflet";
 import { useTheme } from "@/context/ThemeContext";
+import localHyderabadContext from "@/data/hyderabad_context.json";
 
 const HYDERABAD_DEFAULT_LAT = 17.385;
 const HYDERABAD_DEFAULT_LON = 78.4867;
@@ -140,15 +141,8 @@ export default function IncidentLocationMapInner({
   const [tilesUnavailable, setTilesUnavailable] = useState<boolean>(() =>
     typeof navigator === "undefined" ? false : !navigator.onLine,
   );
-  const [context, setContext] = useState<GeoJsonObject | null>(null);
+  const context = localHyderabadContext as unknown as GeoJsonObject;
   const tileErrorCountRef = useRef(0);
-
-  useEffect(() => {
-    fetch("/hyderabad_context.geojson")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => data && setContext(data))
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     const onOffline = () => {

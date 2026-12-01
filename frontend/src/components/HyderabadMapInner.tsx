@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { MapContainer, GeoJSON, CircleMarker, Marker, Popup, Tooltip } from "react-leaflet";
 import type { GeoJsonObject } from "geojson";
 import L from "leaflet";
 import type { EvaluatedZone, Incident, ReportedHotspot, ResponseTeam } from "@/lib/types";
 import { useTheme } from "@/context/ThemeContext";
 import { bandFromScore } from "./Badge";
-import { BasemapTileLayers, BasemapSwitch, basemapClass, type BasemapMode } from "./MapBasemap";
+import { BasemapTileLayers, BasemapSwitch, MapResizeHandler, basemapClass, type BasemapMode } from "./MapBasemap";
+import localHyderabadContext from "@/data/hyderabad_context.json";
 
 const RISK_HEX: Record<string, string> = {
   Low: "#15965B",
@@ -59,16 +60,7 @@ export default function HyderabadMapInner({
   const zoneCounts = new Map<string, number>();
 
   const [basemap, setBasemap] = useState<BasemapMode>("schematic");
-  const [context, setContext] = useState<GeoJsonObject | null>(null);
-
-  useEffect(() => {
-    fetch("/hyderabad_context.geojson")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => data && setContext(data))
-      .catch(() => {
-        // non-fatal — markers still render without the schematic
-      });
-  }, []);
+  const context = localHyderabadContext as unknown as GeoJsonObject;
 
   const contextStyle = (feature?: { properties?: { kind?: string } }) => {
     const kind = feature?.properties?.kind;
@@ -111,6 +103,7 @@ export default function HyderabadMapInner({
         style={{ height: "100%", width: "100%", background: isDark ? "#111A17" : "#F3F6F1" }}
         scrollWheelZoom={false}
       >
+        <MapResizeHandler />
         <BasemapTileLayers mode={basemap} />
         {basemap === "schematic" && context && (
           <GeoJSON
@@ -173,7 +166,18 @@ export default function HyderabadMapInner({
           if (!coords) return null;
           const idx = zoneCounts.get(inc.zone_id) || 0;
           zoneCounts.set(inc.zone_id, idx + 1);
-          const pos: [number, number] = [coords[0] + 0.003 * (idx + 1), coords[1] - 0.003 * (idx + 1)];
+          const hasReporterPin =
+            typeof inc.latitude === "number" &&
+            Number.isFinite(inc.latitude) &&
+            inc.latitude >= -90 &&
+            inc.latitude <= 90 &&
+            typeof inc.longitude === "number" &&
+            Number.isFinite(inc.longitude) &&
+            inc.longitude >= -180 &&
+            inc.longitude <= 180;
+          const pos: [number, number] = hasReporterPin
+            ? [inc.latitude as number, inc.longitude as number]
+            : [coords[0] + 0.003 * (idx + 1), coords[1] - 0.003 * (idx + 1)];
           const band = bandFromScore(inc.priority_score);
           return (
             <Marker key={inc.incident_id} position={pos} icon={makeIncidentIcon(band)}>
@@ -196,6 +200,9 @@ export default function HyderabadMapInner({
                   </div>
                   <div>
                     <b>Location:</b> {inc.location_text || inc.zone_id}
+                  </div>
+                  <div>
+                    <b>Map position:</b> {hasReporterPin ? "Reporter pin" : "Approximate zone location"}
                   </div>
                 </div>
               </Popup>

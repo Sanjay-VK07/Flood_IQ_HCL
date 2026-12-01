@@ -8,6 +8,7 @@ vulnerability-first response recommendation) over a typed REST API.
 
 from __future__ import annotations
 
+import hmac
 import os
 from datetime import datetime, timezone
 import time
@@ -1928,6 +1929,58 @@ def api_relay_config() -> dict[str, Any]:
     return relay_config()
 
 
+@app.post("/api/webhooks/msg91/inbound/{webhook_token}", status_code=201)
+async def api_msg91_inbound_sms(webhook_token: str, request: Request) -> dict[str, Any]:
+    """Receive MSG91 virtual-number callbacks and pass FIQ2 reports to relay triage.
+
+    MSG91 callbacks are unauthenticated at the provider layer, so the callback URL
+    contains a high-entropy token kept only in the backend environment. The sender
+    phone number is intentionally not persisted.
+    """
+    expected_token = os.getenv("MSG91_INBOUND_WEBHOOK_TOKEN", "").strip()
+    expected_keyword = os.getenv("MSG91_INBOUND_KEYWORD", "").strip()
+    if len(expected_token) < 32 or not expected_keyword:
+        raise HTTPException(status_code=503, detail="MSG91 inbound SMS is not configured")
+    if not hmac.compare_digest(webhook_token, expected_token):
+        raise HTTPException(status_code=404, detail="Webhook not found")
+
+    content_type = request.headers.get("content-type", "").lower()
+    try:
+        if "application/json" in content_type:
+            payload = await request.json()
+        else:
+            payload = dict(await request.form())
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid MSG91 callback payload")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Invalid MSG91 callback payload")
+
+    keyword = str(payload.get("keyword", "")).strip()
+    if not hmac.compare_digest(keyword.casefold(), expected_keyword.casefold()):
+        raise HTTPException(status_code=400, detail="Unexpected SMS keyword")
+    message = str(payload.get("message", "")).strip()
+    # Some gateway configurations include the keyword at the beginning of the
+    # message as well as in its separate callback field.
+    if (
+        message.casefold().startswith(expected_keyword.casefold())
+        and len(message) > len(expected_keyword)
+        and message[len(expected_keyword)] in " :|,-\t\r\n"
+    ):
+        message = message[len(expected_keyword):].lstrip(" :|,-\t\r\n")
+    if not message.upper().startswith(("FIQ2|", "FIQ1|")):
+        raise HTTPException(
+            status_code=400,
+            detail="SMS must contain a FloodIQ FIQ2 report packet; create one in the Offline Reports page.",
+        )
+
+    return _process_relay_ingest(
+        RelayIngestRequest(packet=message, transport="sms"),
+        request,
+        user=None,
+        trusted_gateway=True,
+    )
+
+
 @app.post("/api/relay/build")
 def api_relay_build(payload: RelayBuildRequest) -> dict[str, Any]:
     """Build a compact, typeable relay packet (nothing is stored)."""
@@ -1959,6 +2012,16 @@ def api_relay_ingest(
     request: Request,
     user: Optional[dict[str, Any]] = Depends(get_optional_user),
 ) -> dict[str, Any]:
+    return _process_relay_ingest(payload, request, user)
+
+
+def _process_relay_ingest(
+    payload: RelayIngestRequest,
+    request: Request,
+    user: Optional[dict[str, Any]],
+    *,
+    trusted_gateway: bool = False,
+) -> dict[str, Any]:
     """Gateway endpoint: an SMS/LoRa/satellite bridge posts a field packet here.
     Idempotent by PKT id; creates a triaged incident for officer review."""
     try:
@@ -1988,10 +2051,11 @@ def api_relay_ingest(
             ),
         )
 
-    _enforce_report_rate_limit(
-        request,
-        is_sos=parsed.get("urgency") == "Critical" or parsed.get("reported_category") in ("Water Rescue", "Medical Emergency"),
-    )
+    if not trusted_gateway:
+        _enforce_report_rate_limit(
+            request,
+            is_sos=parsed.get("urgency") == "Critical" or parsed.get("reported_category") in ("Water Rescue", "Medical Emergency"),
+        )
 
     hazard_label = HAZARD_LABELS.get(parsed["hazard"], parsed["hazard"]).upper()
     description = f"[{hazard_label} · via {transport.upper()} relay] {parsed['message']}"

@@ -1,6 +1,6 @@
 // FloodIQ Offline-First Service Worker (caches app shell & local Hyderabad GeoJSON)
-const CACHE_NAME = "floodiq-shell-v1";
-const PRECACHE_URLS = ["/", "/citizen", "/login", "/hyderabad_context.geojson"];
+const CACHE_NAME = "floodiq-shell-v2";
+const PRECACHE_URLS = ["/", "/citizen", "/citizen/offline", "/login", "/hyderabad_context.geojson"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

@@ -1,0 +1,42 @@
+{
+  "type": "FeatureCollection",
+  "name": "hyderabad_context_schematic",
+  "note": "Simplified OFFLINE schematic for geographic context only (approximate boundaries, not survey-accurate). Not satellite or live imagery.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Hyderabad (GHMC area)", "kind": "city_outline" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [78.360, 17.520], [78.410, 17.515], [78.455, 17.525], [78.500, 17.510],
+          [78.545, 17.480], [78.560, 17.440], [78.555, 17.395], [78.535, 17.350],
+          [78.500, 17.320], [78.455, 17.305], [78.410, 17.315], [78.375, 17.340],
+          [78.350, 17.380], [78.345, 17.430], [78.350, 17.480], [78.360, 17.520]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Musi River", "kind": "river" },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [78.355, 17.405], [78.395, 17.392], [78.430, 17.380], [78.468, 17.372],
+          [78.505, 17.368], [78.540, 17.372], [78.562, 17.382]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Hussain Sagar", "kind": "lake" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [78.465, 17.430], [78.478, 17.432], [78.483, 17.424], [78.479, 17.414],
+          [78.469, 17.412], [78.462, 17.420], [78.465, 17.430]
+        ]]
+      }
+    }
+  ]
+}

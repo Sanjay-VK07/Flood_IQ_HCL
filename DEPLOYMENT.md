@@ -82,7 +82,7 @@ a city-scale system with many concurrent reporters should use Postgres.
 | Mechanism | Status | Notes |
 |---|---|---|
 | **PWA offline queue (store-and-forward)** | **Implemented** | Best answer for "citizen has no connectivity": report saved on device, auto-sent on reconnect, idempotent on the backend. |
-| **SMS fallback** | Roadmap | Report via SMS when data is congested but SMS still gets through. Needs a gateway (Twilio/MSG91) + a provisioned number + a public ingest webhook — all internet-dependent, so it is a *complementary* channel, not an offline cure. Still fails if towers are fully down. |
+| **MSG91 inbound SMS** | Integration ready; provider setup pending | Requires an MSG91 inbound-capable receiving number and keyword, plus a secret webhook token in the backend environment and MSG91 callback configuration. Citizens send the keyword and an FIQ2 packet generated in the Comms page. This can work when mobile data is unavailable but GSM SMS service remains; it does not work during a total tower outage. Verify inbound SMS is enabled for the MSG91 account/number before relying on it. |
 | **Mesh / LoRa / satellite relay** | Research | The only thing that helps during a *total* tower outage. Out of scope for this project. |
 
 ---

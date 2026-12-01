@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { flushOfflineQueue } from "@/lib/offlineQueue";
-import { flushTeamOfflineQueue } from "@/lib/teamOfflineQueue";
+import { flushOfflineQueue, queueCount } from "@/lib/offlineQueue";
+import { flushRelayPacketQueue, readQueuedRelayPackets } from "@/lib/offlineRelayQueue";
+import { flushTeamOfflineQueue, getTeamOfflineQueue } from "@/lib/teamOfflineQueue";
 
 /**
  * Mounted once at the app root. Transmits any on-device queued reports and
@@ -15,13 +16,24 @@ export default function OfflineQueueFlusher() {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
     void flushOfflineQueue();
+    void flushRelayPacketQueue();
     void flushTeamOfflineQueue();
     const onOnline = () => {
       void flushOfflineQueue();
+      void flushRelayPacketQueue();
       void flushTeamOfflineQueue();
     };
+    const retryPending = () => {
+      if (queueCount() > 0) void flushOfflineQueue();
+      if (readQueuedRelayPackets().length > 0) void flushRelayPacketQueue();
+      if (getTeamOfflineQueue().length > 0) void flushTeamOfflineQueue();
+    };
+    const retryTimer = window.setInterval(retryPending, 20000);
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.clearInterval(retryTimer);
+    };
   }, []);
 
   return null;

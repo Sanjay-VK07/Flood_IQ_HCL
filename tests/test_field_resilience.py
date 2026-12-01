@@ -32,7 +32,10 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
-def test_structured_sms_parser_valid_and_invalid():
+def test_structured_sms_parser_valid_and_invalid(client):
+    # The parser test needs the canonical zone list, so initialize its own
+    # temporary database through the shared fixture instead of depending on
+    # another test having created the zones table first.
     zones = database.get_zones()
     parsed = parse_structured_sms("FIQ|FLOOD|17.3742,78.4819|PEOPLE:3|URGENT", zones=zones)
     assert parsed["reported_category"] == "Flooded Building"
@@ -59,6 +62,116 @@ def test_sms_endpoint_creates_incident(client):
     assert inc["reported_category"] == "Water Rescue"
     assert inc["people_affected"] == 4
     assert inc["latitude"] == pytest.approx(17.3742, abs=1e-4)
+
+
+def test_msg91_inbound_webhook_requires_configuration_and_token(client, monkeypatch):
+    token = "test-only-msg91-webhook-token-0000000000000000"
+    url = f"/api/webhooks/msg91/inbound/{token}"
+    payload = {"number": "+919999999999", "keyword": "FLOODIQ", "message": "FIQ2|flood|musi_riverfront|Water Rescue|17.3742,78.4819|P:1|U:Critical|en|H:0|PKT:msg91-test|Need rescue"}
+    assert client.post(url, data=payload).status_code == 503
+
+    monkeypatch.setenv("MSG91_INBOUND_WEBHOOK_TOKEN", token)
+    monkeypatch.setenv("MSG91_INBOUND_KEYWORD", "FLOODIQ")
+    monkeypatch.setenv("MSG91_INBOUND_NUMBER", "+919999999999")
+    assert client.post("/api/webhooks/msg91/inbound/wrong-token", data=payload).status_code == 404
+    bad_keyword = {**payload, "keyword": "OTHER"}
+    assert client.post(url, data=bad_keyword).status_code == 400
+
+
+def test_msg91_inbound_webhook_creates_deduplicated_relay_incident(client, monkeypatch):
+    token = "test-only-msg91-webhook-token-0000000000000000"
+    monkeypatch.setenv("MSG91_INBOUND_WEBHOOK_TOKEN", token)
+    monkeypatch.setenv("MSG91_INBOUND_KEYWORD", "FLOODIQ")
+    monkeypatch.setenv("MSG91_INBOUND_NUMBER", "+919999999999")
+    payload = {
+        "number": "+919999999999",
+        "keyword": "FLOODIQ",
+        "message": "FLOODIQ FIQ2|flood|musi_riverfront|Water Rescue|17.3742,78.4819|P:1|U:Critical|en|H:0|PKT:msg91-dedupe|Need rescue",
+    }
+    url = f"/api/webhooks/msg91/inbound/{token}"
+    first = client.post(url, data=payload)
+    assert first.status_code == 201, first.text
+    assert first.json()["incident"]["reported_category"] == "Water Rescue"
+    assert first.json()["packet"]["transport"] == "sms"
+    assert first.json()["incident"]["people_affected"] == 1
+
+    duplicate = client.post(url, data=payload)
+    assert duplicate.status_code == 201, duplicate.text
+    assert duplicate.json()["packet"]["duplicate"] is True
+
+
+def test_relay_report_flows_from_ingest_to_municipal_map_and_team_dispatch(client):
+    """A low-network packet becomes the same dispatchable incident in both portals."""
+    c = client
+    authority = c.post(
+        "/api/auth/login",
+        json={"email": "authority@floodiq.demo", "password": "Authority@123"},
+    ).json()["access_token"]
+    alpha = c.post(
+        "/api/auth/login",
+        json={"email": "alpha@floodiq.demo", "password": "Team@123"},
+    ).json()["access_token"]
+    authority_headers = {"Authorization": f"Bearer {authority}"}
+    team_headers = {"Authorization": f"Bearer {alpha}"}
+
+    built = c.post(
+        "/api/relay/build",
+        json={
+            "hazard": "flood",
+            "zone_id": "musi_riverfront",
+            "category": "Water Rescue",
+            "message": "Two residents stranded near Chaderghat bridge",
+            "people": 2,
+            "urgency": "Critical",
+            "language": "en",
+            "latitude": 17.3742,
+            "longitude": 78.4819,
+            "hops": 0,
+        },
+    )
+    assert built.status_code == 200, built.text
+    ingested = c.post(
+        "/api/relay/ingest",
+        json={"packet": built.json()["packet"], "transport": "gateway"},
+    )
+    assert ingested.status_code == 201, ingested.text
+    incident = ingested.json()["incident"]
+    incident_id = incident["incident_id"]
+    assert incident["latitude"] == pytest.approx(17.3742)
+    assert incident["longitude"] == pytest.approx(78.4819)
+    assert incident["people_affected"] == 2
+
+    # The municipal incident feed is the data source used by the command map/queue.
+    municipal_incidents = c.get("/api/incidents", headers=authority_headers)
+    assert municipal_incidents.status_code == 200
+    municipal_report = next(i for i in municipal_incidents.json() if i["incident_id"] == incident_id)
+    assert municipal_report["latitude"] == pytest.approx(17.3742)
+    assert "Chaderghat" in municipal_report["description"]
+
+    dispatch = c.post(
+        f"/api/incidents/{incident_id}/approve-dispatch",
+        json={"team_id": "wrt_01", "note": "Approved from municipal control room."},
+        headers=authority_headers,
+    )
+    assert dispatch.status_code == 200, dispatch.text
+    assert dispatch.json()["incident"]["status"] == "Team Assigned"
+
+    team_queue = c.get("/api/team/incidents", headers=team_headers)
+    assert team_queue.status_code == 200, team_queue.text
+    team_report = next(i for i in team_queue.json()["incidents"] if i["incident_id"] == incident_id)
+    assert team_report["status"] == "Team Assigned"
+    assert team_report["latitude"] == pytest.approx(17.3742)
+    assert team_report["longitude"] == pytest.approx(78.4819)
+    assert "Chaderghat" in team_report["description"]
+
+
+def test_relay_config_does_not_advertise_fake_sms_gateway(client, monkeypatch):
+    for name in ("MSG91_INBOUND_NUMBER", "MSG91_INBOUND_KEYWORD", "MSG91_INBOUND_WEBHOOK_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    config = client.get("/api/relay/config").json()
+    assert config["sms_gateway_number"] == ""
+    sms = next(t for t in config["transports"] if t["id"] == "sms")
+    assert sms["live"] is False
 
 
 def test_adaptive_followup_questions_multilingual(client):

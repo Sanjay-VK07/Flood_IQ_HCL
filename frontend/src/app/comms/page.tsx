@@ -151,8 +151,8 @@ export default function FieldCommsPage() {
     }
   };
 
-  const smsHref = config
-    ? `sms:${config.sms_gateway_number.replace(/[^+0-9]/g, "")}?body=${encodeURIComponent(packet)}`
+  const smsHref = config?.sms_inbound_ready && config.sms_gateway_number
+    ? `sms:${config.sms_gateway_number.replace(/[^+0-9]/g, "")}?body=${encodeURIComponent(`${config.sms_keyword} ${packet}`)}`
     : "#";
 
   return (
@@ -346,9 +346,12 @@ export default function FieldCommsPage() {
                 </button>
                 <a
                   href={smsHref}
-                  className="px-2 py-1 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] font-semibold text-[var(--text-primary)] text-center"
+                  aria-disabled={!config?.sms_inbound_ready}
+                  onClick={(event) => { if (!config?.sms_inbound_ready) event.preventDefault(); }}
+                  title={!config?.sms_inbound_ready ? "MSG91 inbound SMS is not configured" : undefined}
+                  className={`px-2 py-1 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] font-semibold text-[var(--text-primary)] text-center ${!config?.sms_inbound_ready ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
-                  Send SMS
+                  {config?.sms_inbound_ready ? "Send SMS" : "SMS not configured"}
                 </a>
                 <select
                   value={transport}
@@ -539,9 +542,11 @@ export default function FieldCommsPage() {
 
       {config && (
         <div className="p-3 rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border-hairline)] text-[10.5px] text-[var(--text-muted)] leading-relaxed">
-          <b className="text-[var(--text-secondary)]">Gateway configuration:</b> SMS {config.sms_gateway_number} ·
-          shortcode {config.sms_shortcode} · mesh {config.mesh_channel}. Packet format{" "}
-          <span className="font-mono">{config.packet_format}</span>. {config.note}
+          <b className="text-[var(--text-secondary)]">Gateway configuration:</b>{" "}
+          {config.sms_inbound_ready
+            ? `MSG91 inbound SMS ${config.sms_gateway_number} · keyword ${config.sms_keyword}`
+            : "MSG91 inbound SMS not configured · add a receiving number, keyword, and webhook token in the backend environment"}
+          {" · mesh "}{config.mesh_channel}. Packet format <span className="font-mono">{config.packet_format}</span>. {config.note}
         </div>
       )}
     </div>
